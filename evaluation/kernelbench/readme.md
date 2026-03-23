@@ -1,3 +1,30 @@
+## Dataset Preparation
+
+Before running evaluation, convert the raw KernelBench `.py` files into JSONL format using `prepare_kernelbench_jsonl.py`. This script reads all `.py` files from each level of the KernelBench directory and writes one `kernelbench.jsonl` per level under the output directory.
+```bash
+python prepare_kernelbench_jsonl.py \
+    --input    KernelBench \
+    --output_dir outputs/kernelbench_testset
+```
+
+| Argument | Default | Description |
+|----------|---------|-------------|
+| `--input` | `KernelBench` | Path to the cloned KernelBench repository |
+| `--output_dir` | `outputs/kernelbench_testset` | Root output directory; a `level{N}/` subdirectory is created for each level |
+
+This produces:
+```
+outputs/kernelbench_testset/
+├── level1/
+│   └── kernelbench.jsonl
+├── level2/
+│   └── kernelbench.jsonl
+└── level3/
+    └── kernelbench.jsonl
+```
+
+---
+
 ## Evaluation
 
 Open `run_evaluate_kernelbench.sh` and edit the three variables at the top:
