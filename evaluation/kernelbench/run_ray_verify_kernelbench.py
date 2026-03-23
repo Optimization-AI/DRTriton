@@ -296,7 +296,7 @@ def main():
  
     extra_paths = list(args.extra_paths) if args.extra_paths else []
     input_dir   = str(Path(args.input_file).resolve().parent)
-    script_dir  = str(Path(__file__).resolve().parent)
+    script_dir  = str(Path(__file__).resolve().parent.parent)
     for d in [input_dir, script_dir]:
         if d not in extra_paths:
             extra_paths.insert(0, d)

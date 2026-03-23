@@ -334,8 +334,6 @@ def process_subproblem(sub: dict, kb_index: dict) -> dict | None:
     Returns None on any error.
     """
     # Filter
-    if not sub.get("valid"):
-        return None
     if not sub.get("is_pytorch_and_cuda_code_same"):
         return None
 
@@ -434,9 +432,9 @@ def main():
 
     eligible = [
         s for s in sub_records
-        if s.get("valid") and s.get("is_pytorch_and_cuda_code_same")
+        if s.get("is_pytorch_and_cuda_code_same")
     ]
-    print(f"Eligible (valid + is_pytorch_and_cuda_code_same): {len(eligible)}")
+    print(f"Eligible (is_pytorch_and_cuda_code_same): {len(eligible)}")
 
     output_path = Path(args.output_file)
     output_path.parent.mkdir(parents=True, exist_ok=True)
