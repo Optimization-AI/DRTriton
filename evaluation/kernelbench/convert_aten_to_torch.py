@@ -81,19 +81,19 @@ ATEN_TO_TORCH: dict[str, str | None] = {
     "torch.ops.aten.sum.dim_IntList":       "torch.sum",
     "torch.ops.aten.max.dim":              None,           # returns (values, indices)
     "torch.ops.aten.min.dim":              None,           # returns (values, indices)
-    "torch.ops.aten.argmax.default":        "torch.argmax",
-    "torch.ops.aten.argmin.default":        "torch.argmin",
-    "torch.ops.aten.logsumexp.default":     "torch.logsumexp",
+    "torch.ops.aten.argmax.default":        None,
+    "torch.ops.aten.argmin.default":        None,
+    "torch.ops.aten.logsumexp.default":     None,
     "torch.ops.aten.linalg_vector_norm.default": None,     # torch.linalg.vector_norm
     "torch.ops.aten.all.dim":              None,           # torch.all + float
 
     # ── softmax / norm ────────────────────────────────────────────────────────
-    "torch.ops.aten.softmax.int":           "torch.softmax",
-    "torch.ops.aten.log_softmax.int":       "torch.log_softmax",
-    "torch.ops.aten.layer_norm.default":    "torch.nn.functional.layer_norm",
+    "torch.ops.aten.softmax.int":           None,
+    "torch.ops.aten.log_softmax.int":       None,
+    "torch.ops.aten.layer_norm.default":    None,
     "torch.ops.aten.batch_norm.default":    None,          # torch.nn.functional.batch_norm
     "torch.ops.aten.instance_norm.default": None,          # torch.nn.functional.instance_norm
-    "torch.ops.aten.group_norm.default":    "torch.nn.functional.group_norm",
+    "torch.ops.aten.group_norm.default":    None,
 
     # ── linear algebra ────────────────────────────────────────────────────────
     "torch.ops.aten.linear.default":        "torch.nn.functional.linear",
@@ -104,23 +104,23 @@ ATEN_TO_TORCH: dict[str, str | None] = {
     "torch.ops.aten.diag.default":          "torch.diag",
 
     # ── convolution ───────────────────────────────────────────────────────────
-    "torch.ops.aten.conv1d.default":            "torch.nn.functional.conv1d",
-    "torch.ops.aten.conv2d.default":            "torch.nn.functional.conv2d",
-    "torch.ops.aten.conv3d.default":            "torch.nn.functional.conv3d",
-    "torch.ops.aten.conv_transpose1d.default":  "torch.nn.functional.conv_transpose1d",
-    "torch.ops.aten.conv_transpose2d.input":    "torch.nn.functional.conv_transpose2d",
-    "torch.ops.aten.conv_transpose3d.input":    "torch.nn.functional.conv_transpose3d",
+    "torch.ops.aten.conv1d.default":            None,
+    "torch.ops.aten.conv2d.default":            None,
+    "torch.ops.aten.conv3d.default":            None,
+    "torch.ops.aten.conv_transpose1d.default":  None,
+    "torch.ops.aten.conv_transpose2d.input":    None,
+    "torch.ops.aten.conv_transpose3d.input":    None,
 
     # ── pooling ───────────────────────────────────────────────────────────────
-    "torch.ops.aten.avg_pool1d.default":        "torch.nn.functional.avg_pool1d",
-    "torch.ops.aten.avg_pool2d.default":        "torch.nn.functional.avg_pool2d",
-    "torch.ops.aten.avg_pool3d.default":        "torch.nn.functional.avg_pool3d",
-    "torch.ops.aten.max_pool1d.default":        "torch.nn.functional.max_pool1d",
-    "torch.ops.aten.max_pool2d.default":        "torch.nn.functional.max_pool2d",
-    "torch.ops.aten.max_pool3d.default":        "torch.nn.functional.max_pool3d",
-    "torch.ops.aten.adaptive_avg_pool1d.default": "torch.nn.functional.adaptive_avg_pool1d",
-    "torch.ops.aten.adaptive_avg_pool2d.default": "torch.nn.functional.adaptive_avg_pool2d",
-    "torch.ops.aten.adaptive_avg_pool3d.default": "torch.nn.functional.adaptive_avg_pool3d",
+    "torch.ops.aten.avg_pool1d.default":        None,
+    "torch.ops.aten.avg_pool2d.default":        None,
+    "torch.ops.aten.avg_pool3d.default":        None,
+    "torch.ops.aten.max_pool1d.default":        None,
+    "torch.ops.aten.max_pool2d.default":        None,
+    "torch.ops.aten.max_pool3d.default":        None,
+    "torch.ops.aten.adaptive_avg_pool1d.default": None,
+    "torch.ops.aten.adaptive_avg_pool2d.default": None,
+    "torch.ops.aten.adaptive_avg_pool3d.default": None,
 
     # ── shape / view ──────────────────────────────────────────────────────────
     "torch.ops.aten.view.default":          None,          # tensor.view(shape)
@@ -166,15 +166,15 @@ ATEN_TO_TORCH: dict[str, str | None] = {
     "torch.ops.aten.index.Tensor":          None,          # tensor[index]
     "torch.ops.aten.masked_fill.Scalar":    None,          # tensor.masked_fill(mask, val)
     "torch.ops.aten.pad.default":           "torch.nn.functional.pad",
-    "torch.ops.aten.cumsum.default":        "torch.cumsum",
+    "torch.ops.aten.cumsum.default":        None,
     "torch.ops.aten.cumprod.default":       None,          # clamp + cumprod
-    "torch.ops.aten.split.Tensor":          "torch.split",
+    "torch.ops.aten.split.Tensor":          None,
     "torch.ops.aten.scaled_dot_product_attention.default": "torch.nn.functional.scaled_dot_product_attention",
     "torch.ops.aten.kl_div.default":        "torch.nn.functional.kl_div",
     "torch.ops.aten.smooth_l1_loss.default": "torch.nn.functional.smooth_l1_loss",
     "torch.ops.aten.triplet_margin_loss.default": "torch.nn.functional.triplet_margin_loss",
     "torch.ops.aten.cross_entropy_loss.default": "torch.nn.functional.cross_entropy",
-    "torch.ops.aten.broadcast_tensors.default": "torch.broadcast_tensors",
+    "torch.ops.aten.broadcast_tensors.default": None,
 
     # ── operator.getitem ──────────────────────────────────────────────────────
     "operator.getitem":                     None,          # x = tup[i]
@@ -198,6 +198,53 @@ def _make_simple_rule(aten_op: str, torch_func: str):
         lambda m, tf=torch_func: f"{m.group(1)}{m.group(2)} = {tf}({m.group(3)})",
     )
 
+def _simplify_list_arg(val: str) -> str:
+    """
+    If val is a list literal where all elements are the same scalar,
+    return that scalar as a string. Otherwise return val unchanged.
+    '[1, 1, 1]' -> '1'
+    '[2, 2]'    -> '2'
+    '[1]'       -> '1'
+    '[1, 2]'    -> '[1, 2]'   (unchanged)
+    '1'         -> '1'        (unchanged, already scalar)
+    """
+    m = re.match(r'^\[(.+)\]$', val.strip())
+    if not m:
+        return val  # already a scalar
+    elements = [e.strip() for e in m.group(1).split(',')]
+    if len(set(elements)) == 1:  # covers both single and uniform multi-element
+        return elements[0]
+    return val
+
+_CONV_DEFAULTS = {
+    "stride":   "[1]",
+    "padding":  "[0]",
+    "dilation": "[1]",
+    "groups":   "1",
+}
+
+# conv_transpose default values  
+_CONV_TRANSPOSE_DEFAULTS = {
+    "stride":          "[1]",
+    "padding":         "[0]",
+    "output_padding":  "[0]",
+    "groups":          "1",
+    "dilation":        "[1]",
+}
+
+_AVG_POOL_DEFAULTS = {
+    "stride":      None,       # defaults to kernel_size in pytorch
+    "padding":     "0",
+    "ceil_mode":   "False",
+    "count_include_pad": "True",
+}
+
+_MAX_POOL_DEFAULTS = {
+    "stride":    None,      # defaults to kernel_size in pytorch
+    "padding":   "0",
+    "dilation":  "1",
+    "ceil_mode": "False",
+}
 
 # Special rewrite rules for ops that need structural changes
 # Each is (compiled_pattern, replacement_string_or_callable)
@@ -271,12 +318,13 @@ SPECIAL_RULES = [
     (re.compile(r'^(\s*)(\w+)\s*=\s*operator\.getitem\((\w+),\s*(\d+)\)\s*$'),
      lambda m: f"{m.group(1)}{m.group(2)} = {m.group(3)}[{m.group(4)}]"),
 
-    # max.dim / min.dim:  out, _ = torch.ops.aten.max.dim(x, dim)  →  out, _ = torch.max(x, dim=dim)
-    (re.compile(r'^(\s*)(\w+),\s*_\s*=\s*torch\.ops\.aten\.(max|min)\.dim\((\w+),\s*(\d+).*?\)\s*$'),
-     lambda m: f"{m.group(1)}{m.group(2)}, _ = torch.{m.group(3)}({m.group(4)}, dim={m.group(5)})"),
+    # with keepdim
+    (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.(max|min)\.dim\((\w+),\s*(\d+),\s*(True|False)\)\s*$'),
+    lambda m: f"{m.group(1)}{m.group(2)} = torch.{m.group(3)}({m.group(4)}, dim={m.group(5)}, keepdim={m.group(6)})"),
 
-    (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.(max|min)\.dim\((\w+),\s*(\d+).*?\)\s*$'),
-     lambda m: f"{m.group(1)}{m.group(2)}, _ = torch.{m.group(3)}({m.group(4)}, dim={m.group(5)})"),
+    # without keepdim (falls back to default False)
+    (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.(max|min)\.dim\((\w+),\s*(\d+)\)\s*$'),
+    lambda m: f"{m.group(1)}{m.group(2)} = torch.{m.group(3)}({m.group(4)}, dim={m.group(5)})"),
 
     # gt.Tensor:  out = torch.ops.aten.gt.Tensor(a, b)  →  out = torch.gt(a, b).to(torch.float32)
     (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.gt\.Tensor\((\w+),\s*(.+?)\)\s*$'),
@@ -311,6 +359,10 @@ SPECIAL_RULES = [
     (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.cumprod\.default\((\w+),\s*(.+?)\)\s*$'),
      lambda m: f"{m.group(1)}{m.group(3)} = torch.clamp({m.group(3)}, -1.0, 1.0)\n{m.group(1)}{m.group(2)} = torch.cumprod({m.group(3)}, dim={m.group(4)})"),
 
+    # cumsum — drop trailing dtype arg
+    (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.cumsum\.default\((\w+),\s*(-?\d+).*?\)\s*$'),
+    lambda m: f"{m.group(1)}{m.group(2)} = torch.cumsum({m.group(3)}, dim={m.group(4)})"),
+    
     # bitwise_not:  cast bool, not, cast float
     (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.bitwise_not\.default\((\w+)\)\s*$'),
      lambda m: (f"{m.group(1)}{m.group(3)} = {m.group(3)}.to(torch.bool)\n"
@@ -340,43 +392,178 @@ SPECIAL_RULES = [
     (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.stack\.default\((\[.+?\])\)\s*$'),
      lambda m: f"{m.group(1)}{m.group(2)} = torch.stack({m.group(3)})"),
 
-    # slice.Tensor:  out = torch.ops.aten.slice.Tensor(x, dim, start, end)
-    # Match ops.py Slice.render: tensor[(:,)*dim + (start:end,)]
-    # INT_MAX end (9223372036854775807) → slice from start to end of dim — must come first
-    # slice with INT_MAX end (9223372036854775807) → slice from start to end of dim
-    (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.slice\.Tensor\((\w+),\s*(\d+),\s*(\d+),\s*9223372036854775807(?:,\s*\d+)?\)\s*$'),
-     lambda m: (
-         f"{m.group(1)}{m.group(2)} = "
-         f"{m.group(3)}[(slice(None),) * {m.group(4)} + (slice({m.group(5)}, None),)]"
-     )),
-    # Regular case: known start and end
-    (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.slice\.Tensor\((\w+),\s*(\d+),\s*(\d+),\s*(\d+)(?:,\s*\d+)?\)\s*$'),
-     lambda m: (
-         f"{m.group(1)}{m.group(2)} = "
-         f"{m.group(3)}[(slice(None),) * {m.group(4)} + (slice({m.group(5)}, {m.group(6)}),)]"
-     )),
     # embedding:  out = torch.ops.aten.embedding.default(weight, indices, ...)
     # Note: aten embedding has (weight, indices) order, torch.nn.functional.embedding has (indices, weight)
     (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.embedding\.default\((\w+),\s*(\w+).*?\)\s*$'),
      lambda m: (f"{m.group(1)}{m.group(4)} = {m.group(4)}.to(torch.int64)\n"
                 f"{m.group(1)}{m.group(2)} = torch.nn.functional.embedding({m.group(4)}, {m.group(3)})")),
 
-    # mean.dim:  out = torch.ops.aten.mean.dim(x, [dim], keepdim)
+    # mean.dim with keepdim
     (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.mean\.dim\((\w+),\s*(\[[\d,\s]+\]),\s*(True|False)\)\s*$'),
-     lambda m: f"{m.group(1)}{m.group(2)} = torch.mean({m.group(3)}, dim={m.group(4)}, keepdim={m.group(5)})"),
+    lambda m: f"{m.group(1)}{m.group(2)} = torch.mean({m.group(3)}, dim={_simplify_list_arg(m.group(4))}, keepdim={m.group(5)})"),
+
     # mean.dim without keepdim
     (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.mean\.dim\((\w+),\s*(\[[\d,\s]+\])\)\s*$'),
-     lambda m: f"{m.group(1)}{m.group(2)} = torch.mean({m.group(3)}, dim={m.group(4)})"),
+    lambda m: f"{m.group(1)}{m.group(2)} = torch.mean({m.group(3)}, dim={_simplify_list_arg(m.group(4))})"),
 
-    # sum.dim_IntList
+    # sum.dim_IntList with keepdim
     (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.sum\.dim_IntList\((\w+),\s*(\[[\d,\s]+\]),\s*(True|False)\)\s*$'),
-     lambda m: f"{m.group(1)}{m.group(2)} = torch.sum({m.group(3)}, dim={m.group(4)}, keepdim={m.group(5)})"),
+    lambda m: f"{m.group(1)}{m.group(2)} = torch.sum({m.group(3)}, dim={_simplify_list_arg(m.group(4))}, keepdim={m.group(5)})"),
+
+    # sum.dim_IntList without keepdim
     (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.sum\.dim_IntList\((\w+),\s*(\[[\d,\s]+\])\)\s*$'),
-     lambda m: f"{m.group(1)}{m.group(2)} = torch.sum({m.group(3)}, dim={m.group(4)})"),
+    lambda m: f"{m.group(1)}{m.group(2)} = torch.sum({m.group(3)}, dim={_simplify_list_arg(m.group(4))})"),
 
     # cross_entropy_loss: aten arg order is (input, target, weight, reduction_int, ignore_index, label_smoothing)
     (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.cross_entropy_loss\.default\((\w+),\s*(\w+).*?\)\s*$'),
      lambda m: f"{m.group(1)}{m.group(2)} = torch.nn.functional.cross_entropy({m.group(3)}, {m.group(4)})"),
+
+    (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.broadcast_tensors\.default\((\[.+?\])\)\s*$'),
+    lambda m: f"{m.group(1)}{m.group(2)} = torch.broadcast_tensors({', '.join(x.strip() for x in m.group(3).strip('[]').split(','))})"),
+
+    (re.compile(
+        r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.conv(\d)d\.default\('
+        r'(\w+),\s*(\w+)'                          # input, weight (required)
+        r'(?:,\s*(\w+|None))?'                     # bias (optional)
+        r'(?:,\s*(\[.*?\]|\d+))?'                  # stride (optional)
+        r'(?:,\s*(\[.*?\]|\d+))?'                  # padding (optional)
+        r'(?:,\s*(\[.*?\]|\d+))?'                  # dilation (optional)
+        r'(?:,\s*(\d+))?'                          # groups (optional)
+        r'\)\s*$'),
+    lambda m: (
+        f"{m.group(1)}{m.group(2)} = torch.nn.functional.conv{m.group(3)}d("
+        f"{m.group(4)}, {m.group(5)}"
+        + f", {m.group(6) if m.group(6) is not None else 'None'}"
+        + f", stride={_simplify_list_arg(m.group(7)   if m.group(7)  is not None else _CONV_DEFAULTS['stride'])}"
+        + f", padding={_simplify_list_arg(m.group(8)  if m.group(8)  is not None else _CONV_DEFAULTS['padding'])}"
+        + f", dilation={_simplify_list_arg(m.group(9) if m.group(9)  is not None else _CONV_DEFAULTS['dilation'])}"
+        + f", groups={m.group(10) if m.group(10) is not None else _CONV_DEFAULTS['groups']}"
+        + ")"
+    )),
+
+    (re.compile(
+        r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.conv_transpose(\d)d\.(?:default|input)\('
+        r'(\w+),\s*(\w+)'                          # input, weight (required)
+        r'(?:,\s*(\w+|None))?'                     # bias (optional)
+        r'(?:,\s*(\[.*?\]|\d+))?'                  # stride (optional)
+        r'(?:,\s*(\[.*?\]|\d+))?'                  # padding (optional)
+        r'(?:,\s*(\[.*?\]|\d+))?'                  # output_padding (optional)
+        r'(?:,\s*(\d+))?'                          # groups (optional)
+        r'(?:,\s*(\[.*?\]|\d+))?'                  # dilation (optional)
+        r'\)\s*$'),
+    lambda m: (
+        f"{m.group(1)}{m.group(2)} = torch.nn.functional.conv_transpose{m.group(3)}d("
+        f"{m.group(4)}, {m.group(5)}"
+        + f", {m.group(6) if m.group(6) is not None else 'None'}"
+        + f", stride={_simplify_list_arg(m.group(7)          if m.group(7)  is not None else _CONV_TRANSPOSE_DEFAULTS['stride'])}"
+        + f", padding={_simplify_list_arg(m.group(8)         if m.group(8)  is not None else _CONV_TRANSPOSE_DEFAULTS['padding'])}"
+        + f", output_padding={_simplify_list_arg(m.group(9)  if m.group(9)  is not None else _CONV_TRANSPOSE_DEFAULTS['output_padding'])}"
+        + f", groups={m.group(10) if m.group(10) is not None else _CONV_TRANSPOSE_DEFAULTS['groups']}"
+        + f", dilation={_simplify_list_arg(m.group(11)       if m.group(11) is not None else _CONV_TRANSPOSE_DEFAULTS['dilation'])}"
+        + ")"
+    )),
+            
+    (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.layer_norm\.default\((\w+),\s*(\[.*?\]),\s*(\w+),\s*(\w+)(?:,\s*[^)]*)?\)\s*$'),
+    lambda m: (f"{m.group(1)}{m.group(2)} = torch.nn.functional.layer_norm("
+                f"{m.group(3)}, {m.group(4).replace('[', '(').replace(']', ',)')}, "
+                f"{m.group(5)}, {m.group(6)})")),
+
+    (re.compile(
+        r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.group_norm\.default\('
+        r'(\w+),\s*(\d+)'                         # input, num_groups (required)
+        r'(?:,\s*(\w+))?'                         # weight (optional)
+        r'(?:,\s*(\w+))?'                         # bias (optional)
+        r'(?:,\s*([^)]+))?'                       # eps (optional)
+        r'\)\s*$'),
+    lambda m: (
+        f"{m.group(1)}{m.group(2)} = torch.nn.functional.group_norm("
+        f"{m.group(3)}, {m.group(4)}"
+        + (f", {m.group(5)}"          if m.group(5) is not None else "")
+        + (f", {m.group(6)}"          if m.group(6) is not None else "")
+        + (f", eps={m.group(7)}"      if m.group(7) is not None else "")
+        + ")"
+    )),
+
+    (re.compile(
+        r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.avg_pool(\d)d\.default\('
+        r'(\w+)'                                   # input (required)
+        r',\s*(\[.*?\]|\d+)'                       # kernel_size (required)
+        r'(?:,\s*(\[.*?\]|\d+))?'                  # stride (optional)
+        r'(?:,\s*(\[.*?\]|\d+))?'                  # padding (optional)
+        r'(?:,\s*(True|False))?'                   # ceil_mode (optional)
+        r'(?:,\s*(True|False))?'                   # count_include_pad (optional)
+        r'.*?\)\s*$'),
+    lambda m: (
+        f"{m.group(1)}{m.group(2)} = torch.nn.functional.avg_pool{m.group(3)}d("
+        f"{m.group(4)}"
+        + f", kernel_size={_simplify_list_arg(m.group(5))}"
+        + f", stride={_simplify_list_arg(m.group(6)) if m.group(6) is not None else _simplify_list_arg(m.group(5))}"  # default = kernel_size
+        + f", padding={_simplify_list_arg(m.group(7)) if m.group(7) is not None else _AVG_POOL_DEFAULTS['padding']}"
+        + (f", ceil_mode={m.group(8)}"          if m.group(8) is not None and m.group(8) != 'False' else "")
+        + (f", count_include_pad={m.group(9)}"  if m.group(9) is not None and m.group(9) != 'True'  else "")
+        + ")"
+    )),
+
+    (re.compile(
+        r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.max_pool(\d)d\.default\('
+        r'(\w+)'                                   # input (required)
+        r',\s*(\[.*?\]|\d+)'                       # kernel_size (required)
+        r'(?:,\s*(\[.*?\]|\d+))?'                  # stride (optional)
+        r'(?:,\s*(\[.*?\]|\d+))?'                  # padding (optional)
+        r'(?:,\s*(\[.*?\]|\d+))?'                  # dilation (optional)
+        r'(?:,\s*(True|False))?'                   # ceil_mode (optional)
+        r'.*?\)\s*$'),
+    lambda m: (
+        f"{m.group(1)}{m.group(2)} = torch.nn.functional.max_pool{m.group(3)}d("
+        f"{m.group(4)}"
+        + f", kernel_size={_simplify_list_arg(m.group(5))}"
+        + f", stride={_simplify_list_arg(m.group(6)) if m.group(6) is not None else _simplify_list_arg(m.group(5))}"  # default = kernel_size
+        + f", padding={_simplify_list_arg(m.group(7)) if m.group(7) is not None else _MAX_POOL_DEFAULTS['padding']}"
+        + f", dilation={_simplify_list_arg(m.group(8)) if m.group(8) is not None else _MAX_POOL_DEFAULTS['dilation']}"
+        + (f", ceil_mode={m.group(9)}" if m.group(9) is not None and m.group(9) != 'False' else "")
+        + ")"
+    )),
+
+    (re.compile(
+        r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.adaptive_avg_pool(\d)d\.default\('
+        r'(\w+),\s*(\[.*?\]|\d+)'                 # input, output_size (required)
+        r'\)\s*$'),
+    lambda m: (
+        f"{m.group(1)}{m.group(2)} = torch.nn.functional.adaptive_avg_pool{m.group(3)}d("
+        f"{m.group(4)}, {_simplify_list_arg(m.group(5))}"
+        + ")"
+    )),
+
+    # softmax / log_softmax — drop trailing dtype arg
+    (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.(softmax|log_softmax)\.int\((\w+),\s*(-?\d+).*?\)\s*$'),
+    lambda m: f"{m.group(1)}{m.group(2)} = torch.{m.group(3)}({m.group(4)}, dim={m.group(5)})"),
+
+    # argmax / argmin
+    (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.(argmax|argmin)\.default\((\w+)(?:,\s*(-?\d+))?(?:,\s*(True|False))?\)\s*$'),
+    lambda m: (
+        f"{m.group(1)}{m.group(2)} = torch.{m.group(3)}({m.group(4)}"
+        + (f", dim={m.group(5)}"       if m.group(5) is not None else "")
+        + (f", keepdim={m.group(6)}"   if m.group(6) is not None else "")
+        + ")"
+    )),
+
+    # logsumexp
+    (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.logsumexp\.default\((\w+),\s*(\[[\d,\s]+\])(?:,\s*(True|False))?\)\s*$'),
+    lambda m: (
+        f"{m.group(1)}{m.group(2)} = torch.logsumexp({m.group(3)}, dim={_simplify_list_arg(m.group(4))}"
+        + (f", keepdim={m.group(5)}" if m.group(5) is not None else "")
+        + ")"
+    )),
+    
+    # split — emit dim as keyword
+     (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.split\.Tensor\((\w+),\s*(\d+)(?:,\s*(-?\d+))?\)\s*$'),
+    lambda m: (
+        f"{m.group(1)}{m.group(2)} = torch.split({m.group(3)}, {m.group(4)}"
+        + (f", dim={m.group(5)}" if m.group(5) is not None else "")
+        + ")"
+    )),
+
+    
 ]
 
 # Build simple rules for all aten ops with a direct torch replacement
@@ -387,8 +574,49 @@ for _aten_op, _torch_func in ATEN_TO_TORCH.items():
 
 # ── Line converter ────────────────────────────────────────────────────────────
 
-def convert_line(line: str) -> str:
+
+# ── Slice conversion ──────────────────────────────────────────────────────────
+# Pattern: out = torch.ops.aten.slice.Tensor(tensor, dim, start, end [, step])
+# end may be a positive int, negative int, or 9223372036854775807 (INT_MAX = None)
+_SLICE_RE = re.compile(
+    r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.slice\.Tensor\((\w+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+)(?:,\s*-?\d+)?\)\s*$'
+)
+_INT_MAX = 9223372036854775807
+
+def convert_slice_line(line: str, ndim: int) -> str:
+    """
+    Convert a slice.Tensor call to Python index notation using the known ndim.
+    Produces:  out = tensor[s:e, :, :]   (ops.py style)
+    """
+    m = _SLICE_RE.match(line)
+    if m is None:
+        return line
+    indent, out, tensor = m.group(1), m.group(2), m.group(3)
+    dim   = int(m.group(4))
+    start = int(m.group(5))
+    end   = int(m.group(6))
+
+    # Normalise end: INT_MAX → None (open end)
+    # Build slice string: omit redundant start=0 or end=None
+    if end == _INT_MAX:
+        slice_str = ":" if start == 0 else f"{start}:"
+    else:
+        start_str = "" if start == 0 else str(start)
+        slice_str = f"{start_str}:{end}"
+
+    # Build index: `:` for every dim except the target dim
+    parts = [":" for _ in range(ndim)]
+    parts[dim] = slice_str
+    idx = ", ".join(parts)
+    return f"{indent}{out} = {tensor}[{idx}]"
+
+def convert_line(line: str, ndim: int = 0) -> str:
     """Apply the first matching special rule to a single source line."""
+    # Handle slice separately since it needs ndim
+    if 'slice.Tensor' in line and ndim > 0:
+        converted = convert_slice_line(line, ndim)
+        if converted != line:
+            return converted
     for pattern, replacement in SPECIAL_RULES:
         m = pattern.match(line)
         if m:
@@ -399,10 +627,11 @@ def convert_line(line: str) -> str:
     return line
 
 
-def convert_fused_operator(src: str) -> str:
+def convert_fused_operator(src: str, ndim: int = 0) -> str:
     """
     Convert all aten ops in the fused_operator function body.
     Only touches lines inside fused_operator (after 'def fused_operator').
+    ndim: number of dimensions of the primary input tensor, used for slice indexing.
     """
     lines = src.splitlines()
     in_fused = False
@@ -411,7 +640,7 @@ def convert_fused_operator(src: str) -> str:
         if re.match(r'\s*def fused_operator\s*\(', line):
             in_fused = True
         if in_fused:
-            result.append(convert_line(line))
+            result.append(convert_line(line, ndim=ndim))
         else:
             result.append(line)
     return "\n".join(result)
@@ -423,7 +652,13 @@ def process_record(record: dict) -> dict:
     pytorch = record.get("pytorch", "")
     if not pytorch:
         return record
-    converted = convert_fused_operator(pytorch)
+    # Derive ndim from the first input shape in meta, for slice index generation
+    ndim = 0
+    meta = record.get("meta", {})
+    input_shapes = meta.get("input_shapes", [])
+    if input_shapes:
+        ndim = len(input_shapes[0])
+    converted = convert_fused_operator(pytorch, ndim=ndim)
     out = dict(record)
     out["pytorch"] = converted
     return out

@@ -157,6 +157,8 @@ def build_var_meta(record: dict) -> dict:
     ):
         if shape is not None and dtype is not None:
             result[name] = {"shape": shape, "dtype": dtype}
+        elif shape is None and dtype is None:
+            result[name] = {"shape": None, "dtype": None, "non_tensor": True}
         elif "num_batches_tracked" in name:
             # scalar integer counter
             result[name] = {"shape": [], "dtype": "torch.int64"}
@@ -183,8 +185,12 @@ def generate_subproblem(
     available_before = ph_keys | all_defined_before
     raw_inputs = get_names_referenced(window_stmts) & available_before
 
+    non_tensor_inputs = [n for n in raw_inputs if n in var_meta and var_meta[n].get("non_tensor")]
+    if non_tensor_inputs:
+        return None
+
     # Filter to only names that are actually tensors (have meta)
-    inputs = [n for n in raw_inputs if n in var_meta]
+    inputs = [n for n in raw_inputs if n in var_meta and not var_meta[n].get("non_tensor")]
 
     # We need at least one resolvable input
     if not inputs:
@@ -198,6 +204,9 @@ def generate_subproblem(
 
     # Output must have metadata
     if out_name not in var_meta:
+        return None
+    
+    if var_meta[out_name].get("non_tensor"):
         return None
 
     # Sort inputs for determinism, then assign tensor_0, tensor_1, ...
