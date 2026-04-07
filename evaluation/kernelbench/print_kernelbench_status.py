@@ -76,6 +76,8 @@ def main():
     # ── summary stats ─────────────────────────────────────────────────────────
     total_ids    = len(results)
     improved_ids = sum(1 for r in results if r["best"] and speedup(r["best"]) > 1.0)
+    fast1d2_ids = sum(1 for r in results if r["best"] and speedup(r["best"]) > 1.2)
+    fast1d5_ids = sum(1 for r in results if r["best"] and speedup(r["best"]) > 1.5)
     passing_ids  = sum(1 for r in results if r["best"] is not None)
     speedups     = [speedup(r["best"]) for r in results if r["best"] and speedup(r["best"]) > 0]
     import math as _math
@@ -118,6 +120,8 @@ def main():
     print(f"\nSummary over {total_ids} kernelbench_ids:")
     print(f"  With at least one passing result : {passing_ids}/{total_ids} ({100*passing_ids/total_ids:.1f}%)")
     print(f"  With speedup > 1.0x              : {improved_ids}/{total_ids} ({100*improved_ids/total_ids:.1f}%)")
+    print(f"  With speedup > 1.2x              : {fast1d2_ids}/{total_ids} ({100*fast1d2_ids/total_ids:.1f}%)")
+    print(f"  With speedup > 1.5x              : {fast1d5_ids}/{total_ids} ({100*fast1d5_ids/total_ids:.1f}%)")
     print(f"  Geomean speedup (passing)        : {avg_speedup:.3f}x")
     print(f"  Max speedup                      : {max_speedup:.3f}x")
 
