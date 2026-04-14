@@ -338,11 +338,6 @@ SPECIAL_RULES = [
     (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.eq\.Scalar\((\w+),\s*(.+?)\)\s*$'),
      lambda m: f"{m.group(1)}{m.group(2)} = {m.group(3)}.eq({m.group(4)}).to(torch.float32)"),
 
-    # linalg_vector_norm:  out = torch.ops.aten.linalg_vector_norm.default(x)
-    # or with keyword args like  torch.ops.aten.linalg_vector_norm.default(x, 2, [dim], keepdim)
-    (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.linalg_vector_norm\.default\((.+?)\)\s*$'),
-     lambda m: f"{m.group(1)}{m.group(2)} = torch.linalg.vector_norm({m.group(3)})"),
-
     # exp with clamp guard
     (re.compile(r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.exp\.default\((\w+)\)\s*$'),
      lambda m: f"{m.group(1)}{m.group(3)} = torch.clamp({m.group(3)}, max=80)\n{m.group(1)}{m.group(2)} = torch.exp({m.group(3)})"),
