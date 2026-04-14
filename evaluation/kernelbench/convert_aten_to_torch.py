@@ -563,6 +563,23 @@ SPECIAL_RULES = [
         + ")"
     )),
 
+    # linalg_vector_norm: out = torch.ops.aten.linalg_vector_norm.default(x)
+    # or with positional args: (x, ord, [dim], keepdim)
+    (re.compile(
+        r'^(\s*)(\w+)\s*=\s*torch\.ops\.aten\.linalg_vector_norm\.default\('
+        r'(\w+)'                                       # input (required)
+        r'(?:,\s*([^,\]]+))?'                          # ord (optional)
+        r'(?:,\s*(\[[\d,\s]+\]|\d+))?'                # dim (optional)
+        r'(?:,\s*(True|False))?'                       # keepdim (optional)
+        r'\)\s*$'),
+    lambda m: (
+        f"{m.group(1)}{m.group(2)} = torch.linalg.vector_norm({m.group(3)}"
+        + (f", ord={m.group(4)}"      if m.group(4) is not None else "")
+        + (f", dim={_simplify_list_arg(m.group(5))}"  if m.group(5) is not None else "")
+        + (f", keepdim={m.group(6)}"  if m.group(6) is not None else "")
+        + ")"
+    )),
+
     
 ]
 
