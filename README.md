@@ -25,11 +25,10 @@ If you use this code, please cite:
 
 ```bibtex
 @article{guo2026drtriton,
-  title   = {DRTriton: Large-Scale Synthetic Data Driven Reinforcement Learning for Triton Kernel Generation},
-  author  = {Guo, Siqi and Lin, Ming and Yang, Tianbao},
-  journal = {arXiv preprint arXiv:2603.21465},
-  year    = {2026},
-  url     = {https://arxiv.org/pdf/2603.21465}
+  title={DRTriton: Large-Scale Synthetic Data Driven Reinforcement Learning for Triton Kernel Generation},
+  author={Guo, Siqi and Lin, Ming and Yang, Tianbao},
+  journal={arXiv preprint arXiv:2603.21465},
+  year={2026}
 }
 ```
 
