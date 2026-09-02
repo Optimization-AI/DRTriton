@@ -72,6 +72,42 @@ Each line in the output JSONL file contains:
 }
 ```
 
+## Converting Output to verl Parquet Format
+
+`create_parquet.py` converts a generator JSONL file into the Parquet format consumed by the
+verl RL trainer (`data.train_files` / `data.val_files`).
+
+```bash
+python generator/create_parquet.py \
+    --ops_dir data/random_torch_v4_l0.jsonl \
+    --local_dir data/
+```
+
+### Arguments
+
+- `--ops_dir`: Path to the generator's JSONL output (default: `random_torch_v4_l0.jsonl`)
+- `--local_dir`: Directory to write `train.parquet` and `test.parquet` (default: `.`)
+
+### Behavior
+
+1. Loads every line of the JSONL file and shuffles it.
+2. Holds out the last **200** samples as the eval split; the rest become the train split.
+3. For each sample, builds a chat `prompt` (`SYSTEM_PROMPT` + `get_user_prompt(pytorch)` from
+   [`evaluation/prompt_config.py`](../evaluation/prompt_config.py)) and emits the verl row
+   schema:
+   - `data_source`: `"pytorch"`
+   - `ability`: `"code"`
+   - `reward_model`: `{"style": "rule", "ground_truth": <pytorch code>, "difficulty": <level>}`
+   - `extra_info`: `{"split": "train", "index": <idx>}`
+4. Writes `train.parquet` and `test.parquet` into `--local_dir` and prints the split sizes.
+
+The `ground_truth` PyTorch code is what the Triton reward function
+(`verl/utils/reward_score/triton_verify.py`) executes to check correctness and measure
+speedup during training.
+
+> Note: this script imports `verl.utils.hdfs_io`, so run it from an environment where `verl`
+> is installed (the `install.sh` env).
+
 ## Architecture
 
 ### Core Components

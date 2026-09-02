@@ -104,10 +104,83 @@ list, supported operators (47+), and FLOPS/shape constraints.
 Training uses the vendored [verl](verl/) framework (PPO / GRPO-style pipelines under
 [verl/trainer/](verl/trainer/), with the batched Triton reward manager in
 [verl/workers/reward_manager/batch.py](verl/workers/reward_manager/batch.py)). The reward
-combines a correctness term and a speedup term, with the speedup weight increasing over a
-curriculum. Launch with `python -m verl.trainer.main_ppo <hydra overrides>` pointing at
-generated data; adjust `data.train_files`, `actor_rollout_ref.model.path`, and the reward
-settings for your run.
+combines a correctness term and a speedup term (`speed_reward_type=log`), and the DRPO loss
+(`loss_type=drpo`) trades the two off with a temperature `tau` and a weight `Lambda` that
+follow the curriculum. Correctness/speedup are scored by the custom reward function
+`verl/utils/reward_score/triton_verify.py`.
+
+Starting from an SFT checkpoint, launch `python3 -m verl.trainer.main_ppo` with the DRPO
+overrides. Example (8 GPUs/node × 4 nodes, Qwen2.5-Coder-7B):
+
+```bash
+#!/bin/bash
+set -x
+
+export WANDB_API_KEY=<your-wandb-key>
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+
+# Base model checkpoint from SFT training
+SFT_CHECKPOINT=/path/to/checkpoints/triton-sft/qwen-2.5-coder-7b-instruct/global_step_615
+EXP_NAME="qwen-2.5-coder-7b-drpo-level1-5-tau5-lambda0.1-log-dist"
+PROJECT_NAME="verl_drpo_triton"
+
+python3 -m verl.trainer.main_ppo \
+    algorithm.adv_estimator=grpo \
+    data.train_files=data/stage_merged_all.parquet \
+    data.val_files=data/stage_merged_all.parquet \
+    data.train_batch_size=256 \
+    data.max_prompt_length=8192 \
+    data.max_response_length=8192 \
+    data.filter_overlong_prompts=True \
+    data.truncation='error' \
+    actor_rollout_ref.model.path=${SFT_CHECKPOINT} \
+    actor_rollout_ref.rollout.max_num_batched_tokens=32000 \
+    actor_rollout_ref.actor.optim.lr=1e-6 \
+    actor_rollout_ref.model.use_remove_padding=True \
+    actor_rollout_ref.actor.ppo_mini_batch_size=64 \
+    actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=8 \
+    actor_rollout_ref.actor.use_kl_loss=False \
+    actor_rollout_ref.actor.kl_loss_coef=0.001 \
+    actor_rollout_ref.actor.kl_loss_type=low_var_kl \
+    +actor_rollout_ref.actor.ppo_kl_type=kl \
+    +actor_rollout_ref.actor.delta=1e-4 \
+    +actor_rollout_ref.actor.beta=1e3 \
+    +actor_rollout_ref.actor.tau=5 \
+    +actor_rollout_ref.actor.Lambda=0.1 \
+    +actor_rollout_ref.actor.loss_type=drpo \
+    +actor_rollout_ref.actor.speed_reward_type=log \
+    actor_rollout_ref.actor.entropy_coeff=0 \
+    actor_rollout_ref.model.enable_gradient_checkpointing=True \
+    actor_rollout_ref.actor.fsdp_config.param_offload=True \
+    actor_rollout_ref.actor.fsdp_config.optimizer_offload=True \
+    actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=8 \
+    actor_rollout_ref.rollout.tensor_model_parallel_size=2 \
+    actor_rollout_ref.rollout.name=vllm \
+    actor_rollout_ref.rollout.gpu_memory_utilization=0.5 \
+    actor_rollout_ref.rollout.n=8 \
+    actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=8 \
+    actor_rollout_ref.ref.fsdp_config.param_offload=True \
+    actor_rollout_ref.actor.use_torch_compile=False \
+    actor_rollout_ref.ref.use_torch_compile=False \
+    algorithm.use_kl_in_reward=False \
+    trainer.critic_warmup=0 \
+    trainer.logger=['console','wandb'] \
+    trainer.project_name=${PROJECT_NAME} \
+    trainer.experiment_name=${EXP_NAME} \
+    trainer.balance_batch=False \
+    trainer.n_gpus_per_node=8 \
+    trainer.nnodes=4 \
+    trainer.save_freq=20 \
+    trainer.test_freq=-1 \
+    trainer.total_epochs=1 \
+    trainer.max_actor_ckpt_to_keep=2 \
+    trainer.max_critic_ckpt_to_keep=2 \
+    trainer.val_before_train=False \
+    custom_reward_function.path=verl/utils/reward_score/triton_verify.py $@
+```
+
+Adjust `data.train_files`, `actor_rollout_ref.model.path`, `trainer.nnodes` /
+`trainer.n_gpus_per_node`, and the `tau` / `Lambda` curriculum values for your setup.
 
 ### 3. Evaluation
 
