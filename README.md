@@ -204,13 +204,15 @@ python evaluation/eval_from_json_fast.py --input evaluation_results/kb_l2/model.
 Test-time search via subproblem decomposition:
 
 ```bash
-# 1. Split programs into subproblems
-python evaluation/subproblem.py --input data/eval_v4.jsonl --output data/eval_v4_sub.jsonl --max-ops 6
+# 1. Split programs into subproblems of at most 5 operators.
+#    Skip this for data/synthetic_bench.jsonl, which already contains its subproblems.
+#    For other data, e.g. KernelBench:
+#    python evaluation/subproblem.py --input data/kernelbench_level2.jsonl --output data/kernelbench_level2_sub.jsonl --max-ops 5
 
 # 2. Generate a Triton kernel per subproblem (vLLM / Claude / OpenAI variants exist)
 python evaluation/vllm_gen_subproblem.py \
     --model_path /path/to/model \
-    --data_path data/eval_v4_sub.jsonl \
+    --data_path data/synthetic_bench.jsonl \
     --output_path evaluation_results/tts/model.jsonl \
     --tensor_parallel_size 4 --max_tokens 8192 --prompt_style original
 
@@ -241,3 +243,9 @@ Speedup is measured with CUDA events after warmup. The exact templates live in
 
 The [verl/](verl/) directory vendors [verl](https://github.com/volcengine/verl) (Apache-2.0).
 Benchmark tasks are adapted from [KernelBench](https://github.com/ScalingIntelligence/KernelBench).
+
+## License
+
+DRTriton is released under the [Apache License 2.0](LICENSE). The vendored verl code is also
+Apache-2.0 ([license](verl/LICENSE), [notice](verl/Notice.txt)). The KernelBench tasks in `data/`
+are adapted from KernelBench, which is under the [MIT License](data/LICENSE.KernelBench).

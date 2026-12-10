@@ -101,6 +101,10 @@ def get_available_gpus():
     """Get list of available GPU IDs."""
     if not torch.cuda.is_available():
         return [0]  # Fallback to CPU/GPU 0 if CUDA not available
+    # Workers get their own CUDA_VISIBLE_DEVICES, so return the IDs the caller made visible
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if visible:
+        return [gpu.strip() for gpu in visible.split(",")][:torch.cuda.device_count()]
     return list(range(torch.cuda.device_count()))
 
 def run_python_in_subprocess(code: str, timeout: float = 20.0, gpu_id: Optional[int] = None):
@@ -144,7 +148,7 @@ def add_cuda_device(code: str) -> str:
     Add device='cuda' to all torch.randn calls, handling multiple tensors.
     """
     # Match torch.randn with any arguments, capturing the arguments
-    pattern = r'torch\.randn\(([^)]+)\)'
+    pattern = r'torch\.randn\(((?:[^()]|\([^()]*\))+)\)'
     
     def replace_func(match):
         args = match.group(1)

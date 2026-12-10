@@ -1,3 +1,4 @@
+import argparse
 import json
 import math
 import os
@@ -5,9 +6,14 @@ import re
 from pathlib import Path
 from collections import defaultdict
 
-# Directory containing annotated files
-in_dir = "evaluation_results"
-single_file = None
+# Summarize every *_annotated.json / *_annotated.jsonl file found under --in_dir
+# (or only the file named by --file).
+_parser = argparse.ArgumentParser(description="Summarize annotated evaluation results (Acc, Faster1, geometric-mean speedup, per level)")
+_parser.add_argument("--in_dir", default="evaluation_results", help="Directory searched recursively for *_annotated.json[l] files (default: evaluation_results)")
+_parser.add_argument("--file", default=None, help="Only summarize the annotated file with this base name")
+_args = _parser.parse_args()
+in_dir = _args.in_dir
+single_file = _args.file
 
 def load_json_file(file_path):
     """Load JSON or JSONL file"""

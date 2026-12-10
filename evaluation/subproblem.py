@@ -293,6 +293,8 @@ def infer_all_shapes_dynamically(initial_shapes, initial_dtypes, operations, use
             tensors[name] = torch.randn(shape, dtype=dtype, device=device)
         elif dtype in [torch.int8, torch.int16, torch.int32, torch.int64]:
             tensors[name] = torch.zeros(shape, dtype=dtype, device=device)
+        elif dtype == torch.bool:
+            tensors[name] = torch.randint(0, 2, shape, dtype=dtype, device=device)
         else:
             print(f"Unsupported dtype: {dtype}")
             return None
@@ -471,7 +473,7 @@ def extract_subproblem(initial_shapes, all_shapes, operations, start_line, end_l
 
 
 def extract_all_subproblems(code, max_ops=5, max_subs=None, use_cuda=True):
-    """Extract all subproblems with fewer than max_ops operations"""
+    """Extract all subproblems with at most max_ops consecutive operations"""
     try:
         code = preprocess_code(code)
  
@@ -494,7 +496,7 @@ def extract_all_subproblems(code, max_ops=5, max_subs=None, use_cuda=True):
         num_ops = len(operations)
         subproblems_cnt = 0
 
-        for length in range(1, min(max_ops, num_ops + 1)):
+        for length in range(1, min(max_ops, num_ops) + 1):
             for start in range(num_ops - length + 1):
                 end = start + length - 1
                 subproblem = extract_subproblem(
@@ -589,7 +591,7 @@ def main():
     )
     parser.add_argument('--input', type=str, required=True, help='Input JSONL file path')
     parser.add_argument('--output', type=str, default=None, help='Output JSONL file path')
-    parser.add_argument('--max-ops', type=int, default=5, help='Maximum number of operations')
+    parser.add_argument('--max-ops', type=int, default=5, help='Maximum number of operations per subproblem, inclusive (default: 5)')
     parser.add_argument('--max-subs', type=int, default=1024, help='Maximum number of subproblems')
     parser.add_argument('--no-cuda', action='store_true', help='Disable CUDA')
     

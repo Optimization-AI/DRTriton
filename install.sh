@@ -21,3 +21,4 @@ pip install codetiming
 pip install datasets
 pip install accelerate
 pip install wandb
+pip install astor
