@@ -7,7 +7,7 @@
 [![arXiv](https://img.shields.io/badge/arXiv-2603.21465-b31b1b.svg)](https://arxiv.org/abs/2603.21465)
 [![Model](https://img.shields.io/badge/%F0%9F%A4%97%20Model-DRTriton--7B-ffcc4d.svg)](https://huggingface.co/siqi00/DRTriton)
 [![Data](https://img.shields.io/badge/%F0%9F%A4%97%20Data-DRTriton--Data-ffcc4d.svg)](https://huggingface.co/datasets/siqi00/DRTriton-Data)
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 </div>
 
@@ -24,29 +24,46 @@ search that splits large programs into pieces the model can handle.
 
 ## Highlights
 
-### 1. A fast synthetic program generator, no LLM needed
+### 1. A fast PyTorch synthetic program generator, no LLM needed
 
-[generator/](generator/) builds random PyTorch programs from over 60 operators, using constraint
-programming to pick valid shapes and parameters. Every program is run before it is kept, so the data
-is always executable. No language model is involved, so data is cheap: one GPU worker produces about
-**2–4 checked programs per second**, or roughly 20,000 five-operator programs in 20 minutes on 8 GPUs.
+[generator/](generator/) writes random PyTorch programs from over 60 operators. A constraint solver
+picks valid shapes, and every program is run before it is kept. No language model is involved, so it
+is fast: one GPU worker makes **2–4 programs per second**.
 
-The training data we generated, plus the SFT pairs, is on the Hub:
-[**siqi00/DRTriton-Data**](https://huggingface.co/datasets/siqi00/DRTriton-Data).
+```bash
+python generator/gen.py --output_file programs.jsonl --level 2 --target_count 1000   # 2 operators each
+```
 
-### 2. A synthetic benchmark that scales with program size
+Sample output:
 
-[**data/synthetic_bench.jsonl**](data/synthetic_bench.jsonl) holds 406 held-out programs with
-1, 2, 5 and 20 operators, so you can see where a model stops coping as programs grow. Each program
-ships with its subproblems for test-time search. KernelBench Levels 1–3 are included in the same
-format ([data/](data/)).
+```python
+import torch
+
+def get_inputs():
+    tensor_0 = torch.randn([1024, 16, 8192, 1], dtype=torch.float32)
+    tensor_1 = torch.randn([8192, 5], dtype=torch.float32)
+    return [tensor_0, tensor_1]
+
+def fused_operator(tensor_0, tensor_1):
+    tensor_6 = torch.add(tensor_0, tensor_1)
+    tensor_8 = torch.nn.functional.logsigmoid(tensor_6)
+    return [tensor_8]
+```
+
+Our training data is on the Hub: [**siqi00/DRTriton-Data**](https://huggingface.co/datasets/siqi00/DRTriton-Data).
+
+### 2. A PyTorch synthetic benchmark for GPU kernel generation
+
+[**data/synthetic_bench.jsonl**](data/synthetic_bench.jsonl) tests how well a model writes GPU kernels
+as programs get longer. It has 406 programs with 1, 2, 5 and 20 operators, each with a reference
+PyTorch implementation to check the kernel against. KernelBench Levels 1–3 are included in the same
+format.
 
 ### 3. An open-weight model with a ready-to-run training pipeline
 
-[**DRTriton-7B**](https://huggingface.co/siqi00/DRTriton) is Qwen2.5-Coder-7B-Instruct after
-supervised fine-tuning ([DRTriton-SFT](https://huggingface.co/siqi00/DRTriton-SFT)) and three stages of
-curriculum RL on programs of 1, 2 and 5 operators. The reward is correctness plus speed-up over
-PyTorch. The full pipeline runs on one 8-GPU node with the bundled [verl](verl/):
+[**DRTriton-7B**](https://huggingface.co/siqi00/DRTriton) is Qwen2.5-Coder-7B-Instruct, fine-tuned and
+then trained with reinforcement learning in three stages, on programs of 1, 2 and 5 operators. The
+whole pipeline runs on one 8-GPU node with the bundled [verl](verl/):
 
 ```bash
 huggingface-cli download siqi00/DRTriton-SFT --local-dir checkpoints/drtriton-sft   # or train it: examples/drtriton/sft.sh
@@ -55,9 +72,8 @@ bash examples/drtriton/train_rl.sh checkpoints/drtriton-sft                     
 
 ### 4. Test-time search that works with any model
 
-The search splits a program into every run of up to five consecutive operators, generates a kernel for
-each, puts the verified kernels back, and keeps the fastest correct program. It needs no training and
-helps every model we tried:
+The search splits a program into small pieces, writes a kernel for each, and keeps the fastest correct
+combination. It needs no training and improves every model we tried:
 
 <p align="center">
   <picture>
@@ -66,28 +82,7 @@ helps every model we tried:
   </picture>
 </p>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/search_synthetic_dark.svg">
-    <img src="assets/search_synthetic_light.svg" width="640" alt="Grouped bar chart: DRTriton-7B's share of correctly converted synthetic programs, without and with test-time search. 1 operator: 87 and 87 percent. 2 operators: 75 and 96. 5 operators: 15 and 99. 20 operators: 0 and 99.">
-  </picture>
-</p>
-
-Every number above can be reproduced with the scripts in [evaluation/](evaluation/); the
-[evaluation guide](evaluation/README.md) walks through each benchmark step by step.
-
-## How it works
-
-```mermaid
-flowchart LR
-    G["Program generator<br/>(constraint solver)"] --> D[("Synthetic PyTorch<br/>programs")]
-    D --> SFT["SFT<br/>Qwen2.5-Coder-7B"]
-    SFT --> RL["Curriculum RL (DRPO)<br/>1 → 2 → 5 operators"]
-    RL --> M(["DRTriton-7B"])
-    P["New PyTorch<br/>program"] --> S["Test-time search<br/>split into subproblems"]
-    M --> S
-    S --> K["Fastest correct<br/>Triton program"]
-```
+The [evaluation guide](evaluation/README.md) has the commands to reproduce these results.
 
 ## Quick start
 
@@ -321,6 +316,10 @@ Benchmark tasks are adapted from [KernelBench](https://github.com/ScalingIntelli
 
 ## License
 
-DRTriton is released under the [Apache License 2.0](LICENSE). The vendored verl code is also
-Apache-2.0 ([license](verl/LICENSE), [notice](verl/Notice.txt)). The KernelBench tasks in `data/`
-are adapted from KernelBench, which is under the [MIT License](data/LICENSE.KernelBench).
+The code in this repository is released under the [MIT License](LICENSE). Two parts keep their own
+licenses: the vendored [verl/](verl/) code is Apache-2.0 ([license](verl/LICENSE), [notice](verl/Notice.txt)),
+and the KernelBench tasks in `data/` are adapted from KernelBench ([MIT License](data/LICENSE.KernelBench)).
+The model weights ([DRTriton-7B](https://huggingface.co/siqi00/DRTriton),
+[DRTriton-SFT](https://huggingface.co/siqi00/DRTriton-SFT)) are released under Apache-2.0, like their base
+model, Qwen2.5-Coder-7B-Instruct. The training data
+([DRTriton-Data](https://huggingface.co/datasets/siqi00/DRTriton-Data)) is released under the MIT License.

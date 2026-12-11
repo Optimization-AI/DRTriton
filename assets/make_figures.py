@@ -3,8 +3,7 @@
     python assets/make_figures.py
 
 Sources: KernelBench numbers are from Table 2 of the paper (arXiv:2603.21465), except DRTriton,
-whose Level 2 value was re-checked on an A100 (evaluation/README.md). Synthetic-benchmark numbers are
-from Table 1 of the paper.
+whose Level 2 value was re-checked on an A100 (evaluation/README.md).
 """
 from pathlib import Path
 
@@ -30,10 +29,6 @@ FASTER_L2 = [("Qwen-3-Coder-480B", 14), ("AutoTriton", 14), ("DeepSeek-R1", 15),
 # Test-time search on KernelBench, % of tasks faster than PyTorch eager: (without, with)
 SEARCH = {"Claude-Sonnet-4.5": {"Level 2": (19, 68), "Level 3": (12, 64)},
           "AutoTriton": {"Level 2": (14, 32), "Level 3": (14, 48)}}
-
-# Synthetic benchmark accuracy (%) by operators per program: (without search, with search)
-SYNTH = {"1": (87, 87), "2": (75, 96), "5": (15, 99), "20": (0, 99)}
-
 
 def bar(ax, x, y0, w, h, color, horizontal=False, radius=0.35):
     """A bar with a rounded data end and a square end on the baseline."""
@@ -123,22 +118,8 @@ def fig_search(t, mode):
     plt.close(fig)
 
 
-def fig_synth(t, mode):
-    fig, ax = new_fig(t, 6.4, 3.2)
-    style(ax, t)
-    grouped(ax, t, list(SYNTH.items()))
-    ax.set_xlabel("Operators per program", color=t["ink2"], fontsize=10, labelpad=6)
-    fig.text(0.02, 0.95, "DRTriton-7B on the synthetic benchmark: correct kernels", color=t["ink"], fontsize=11.5, fontweight="bold", va="top")
-    fig.text(0.02, 0.875, "% of programs converted correctly; numbers from the paper (Table 1)", color=t["ink2"], fontsize=9.5, va="top")
-    legend(fig, t, 0.02, 0.78)
-    fig.subplots_adjust(left=0.09, right=0.98, top=0.68, bottom=0.18)
-    fig.savefig(OUT / f"search_synthetic_{mode}.svg", facecolor=t["surface"])
-    plt.close(fig)
-
-
 if __name__ == "__main__":
     plt.rcParams["svg.fonttype"] = "none"
     for mode, t in THEMES.items():
         fig_kernelbench(t, mode)
         fig_search(t, mode)
-        fig_synth(t, mode)
