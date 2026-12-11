@@ -1,35 +1,119 @@
+<div align="center">
+
 # DRTriton
 
 **Large-Scale Synthetic Data Driven Reinforcement Learning for Triton Kernel Generation**
 
-DRTriton trains language models to convert PyTorch programs into equivalent, high-performance
-[Triton](https://triton-lang.org/) GPU kernels. It combines three ingredients:
+[![arXiv](https://img.shields.io/badge/arXiv-2603.21465-b31b1b.svg)](https://arxiv.org/abs/2603.21465)
+[![Model](https://img.shields.io/badge/%F0%9F%A4%97%20Model-DRTriton--7B-ffcc4d.svg)](https://huggingface.co/siqi00/DRTriton)
+[![Data](https://img.shields.io/badge/%F0%9F%A4%97%20Data-DRTriton--Data-ffcc4d.svg)](https://huggingface.co/datasets/siqi00/DRTriton-Data)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-1. **A synthetic data generator** that builds valid PyTorch tensor-computation graphs with
-   comprehensive operator coverage using constraint programming.
-2. **Curriculum reinforcement learning** (built on [verl](https://github.com/volcengine/verl))
-   that rewards both conversion correctness and execution speedup over eager PyTorch.
-3. **A test-time search / subproblem decomposition** procedure that splits a program into
-   fusable subproblems, generates a kernel for each, and recombines them.
+</div>
 
-DRTriton-7B achieves a speedup over PyTorch on **92% of KernelBench Level 2 tasks**, compared
-to 23% for GPT-5.2 and 19% for Claude-Sonnet-4.5 (see paper).
+DRTriton turns PyTorch programs into fast, correct [Triton](https://triton-lang.org/) GPU kernels.
+We train a 7B model with reinforcement learning on synthetic PyTorch programs, then use a test-time
+search that splits large programs into pieces the model can handle.
 
-## Reference
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/kernelbench_l2_dark.svg">
+    <img src="assets/kernelbench_l2_light.svg" width="640" alt="Bar chart: on KernelBench Level 2, DRTriton-7B with search produces a kernel faster than PyTorch eager on 92% of tasks, against 23% for GPT-5.2, 19% for Claude-Sonnet-4.5, 15% for DeepSeek-R1 and 14% for AutoTriton and Qwen-3-Coder-480B.">
+  </picture>
+</p>
 
-If you use this code, please cite:
+## Highlights
 
-> Siqi Guo, Ming Lin, Tianbao Yang.
-> *DRTriton: Large-Scale Synthetic Data Driven Reinforcement Learning for Triton Kernel Generation.*
-> arXiv:2603.21465. https://arxiv.org/pdf/2603.21465
+### 1. A fast synthetic program generator, no LLM needed
 
-```bibtex
-@article{guo2026drtriton,
-  title={DRTriton: Large-Scale Synthetic Data Driven Reinforcement Learning for Triton Kernel Generation},
-  author={Guo, Siqi and Lin, Ming and Yang, Tianbao},
-  journal={arXiv preprint arXiv:2603.21465},
-  year={2026}
-}
+[generator/](generator/) builds random PyTorch programs from over 60 operators, using constraint
+programming to pick valid shapes and parameters. Every program is run before it is kept, so the data
+is always executable. No language model is involved, so data is cheap: one GPU worker produces about
+**2–4 checked programs per second**, or roughly 20,000 five-operator programs in 20 minutes on 8 GPUs.
+
+The training data we generated, plus the SFT pairs, is on the Hub:
+[**siqi00/DRTriton-Data**](https://huggingface.co/datasets/siqi00/DRTriton-Data).
+
+### 2. A synthetic benchmark that scales with program size
+
+[**data/synthetic_bench.jsonl**](data/synthetic_bench.jsonl) holds 406 held-out programs with
+1, 2, 5 and 20 operators, so you can see where a model stops coping as programs grow. Each program
+ships with its subproblems for test-time search. KernelBench Levels 1–3 are included in the same
+format ([data/](data/)).
+
+### 3. An open-weight model with a ready-to-run training pipeline
+
+[**DRTriton-7B**](https://huggingface.co/siqi00/DRTriton) is Qwen2.5-Coder-7B-Instruct after
+supervised fine-tuning ([DRTriton-SFT](https://huggingface.co/siqi00/DRTriton-SFT)) and three stages of
+curriculum RL on programs of 1, 2 and 5 operators. The reward is correctness plus speed-up over
+PyTorch. The full pipeline runs on one 8-GPU node with the bundled [verl](verl/):
+
+```bash
+huggingface-cli download siqi00/DRTriton-SFT --local-dir checkpoints/drtriton-sft   # or train it: examples/drtriton/sft.sh
+bash examples/drtriton/train_rl.sh checkpoints/drtriton-sft                          # RL stages 1-3
+```
+
+### 4. Test-time search that works with any model
+
+The search splits a program into every run of up to five consecutive operators, generates a kernel for
+each, puts the verified kernels back, and keeps the fastest correct program. It needs no training and
+helps every model we tried:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/search_kernelbench_dark.svg">
+    <img src="assets/search_kernelbench_light.svg" width="640" alt="Grouped bar chart: share of KernelBench tasks with a kernel faster than PyTorch eager, without and with test-time search. Claude-Sonnet-4.5: Level 2 from 19 to 68 percent, Level 3 from 12 to 64 percent. AutoTriton: Level 2 from 14 to 32 percent, Level 3 from 14 to 48 percent.">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/search_synthetic_dark.svg">
+    <img src="assets/search_synthetic_light.svg" width="640" alt="Grouped bar chart: DRTriton-7B's share of correctly converted synthetic programs, without and with test-time search. 1 operator: 87 and 87 percent. 2 operators: 75 and 96. 5 operators: 15 and 99. 20 operators: 0 and 99.">
+  </picture>
+</p>
+
+Every number above can be reproduced with the scripts in [evaluation/](evaluation/); the
+[evaluation guide](evaluation/README.md) walks through each benchmark step by step.
+
+## How it works
+
+```mermaid
+flowchart LR
+    G["Program generator<br/>(constraint solver)"] --> D[("Synthetic PyTorch<br/>programs")]
+    D --> SFT["SFT<br/>Qwen2.5-Coder-7B"]
+    SFT --> RL["Curriculum RL (DRPO)<br/>1 → 2 → 5 operators"]
+    RL --> M(["DRTriton-7B"])
+    P["New PyTorch<br/>program"] --> S["Test-time search<br/>split into subproblems"]
+    M --> S
+    S --> K["Fastest correct<br/>Triton program"]
+```
+
+## Quick start
+
+Generate a kernel with [vLLM](https://github.com/vllm-project/vllm), from the repository root:
+
+```python
+from transformers import AutoTokenizer
+from vllm import LLM, SamplingParams
+from evaluation.prompt_config import SYSTEM_PROMPT, get_user_prompt
+
+pytorch_code = """import torch
+
+def get_inputs():
+    return [torch.randn([1024, 1024]), torch.randn([1024, 1024])]
+
+def fused_operator(tensor_0, tensor_1):
+    return [torch.relu(torch.add(tensor_0, tensor_1))]
+"""
+
+if __name__ == "__main__":
+    tokenizer = AutoTokenizer.from_pretrained("siqi00/DRTriton")
+    prompt = tokenizer.apply_chat_template(
+        [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": get_user_prompt(pytorch_code)}],
+        tokenize=False, add_generation_prompt=True)
+    output = LLM(model="siqi00/DRTriton").generate([prompt], SamplingParams(temperature=0.0, max_tokens=8192))
+    print(output[0].outputs[0].text)   # Triton code between <triton_code> tags
 ```
 
 ## Repository layout
@@ -40,6 +124,7 @@ If you use this code, please cite:
 | [evaluation/](evaluation/) | Rollout + correctness/speedup evaluation harness for models and APIs. See [evaluation/README.md](evaluation/README.md). |
 | [data/](data/) | Benchmark datasets and the evaluation harness config. |
 | [verl/](verl/) | Vendored [verl](https://github.com/volcengine/verl) RL training framework used for curriculum RL. |
+| [examples/drtriton/](examples/drtriton/) | Scripts for supervised fine-tuning and the three RL stages. |
 | [install.sh](install.sh) | Environment bootstrap (conda + vLLM/SGLang + verl, editable install). |
 | [requirements.txt](requirements.txt) | Full development dependency set. |
 
@@ -52,6 +137,9 @@ If you use this code, please cite:
 | [data/kernelbench_level2.jsonl](data/kernelbench_level2.jsonl) | KernelBench Level 2 tasks (fused operator sequences). |
 | [data/kernelbench_level3.jsonl](data/kernelbench_level3.jsonl) | KernelBench Level 3 tasks (full model architectures). |
 | [data/config.yaml](data/config.yaml) | Templates the evaluation harness fills with generated Triton code to check correctness, NaN/Inf safety, dtype/shape match, and timing. |
+| [data/config_train.yaml](data/config_train.yaml) | The templates the RL reward uses during training. |
+
+Training data is on the Hugging Face Hub; see [Training data](#1-training-data).
 
 Each task is a JSON line containing a `pytorch` field with two functions:
 
@@ -68,7 +156,7 @@ def fused_operator(*inputs):
 ## Installation
 
 ```bash
-git clone <this-repo> lpc_new && cd lpc_new
+git clone https://github.com/Optimization-AI/DRTriton.git && cd DRTriton
 bash install.sh
 ```
 
@@ -85,102 +173,76 @@ pip install torch ortools
 
 ## Usage
 
-### 1. Generate synthetic training data
+### 1. Training data
+
+All training data is on the Hugging Face Hub as
+[siqi00/DRTriton-Data](https://huggingface.co/datasets/siqi00/DRTriton-Data). Download it into `data/`,
+where the training scripts read it:
 
 ```bash
-python generator/gen.py \
-    --output_file data/random_torch_l1.jsonl \
-    --level 1 \
-    --target_count 10000
+huggingface-cli download siqi00/DRTriton-Data --repo-type dataset --include "*.parquet" --local-dir data
 ```
 
-`--level` controls the number of fused operators per sample (0: single op, 1: pairs,
-2/3/4: 3/5/10 randomly sampled ops). Generation is multi-GPU and each candidate is executed
-before being written out. See [generator/README.md](generator/README.md) for the full option
-list, supported operators (47+), and FLOPS/shape constraints.
+| File | Programs | Used for |
+| --- | --- | --- |
+| `train_sft.parquet` | 2,932 PyTorch–Triton pairs | Supervised fine-tuning |
+| `train_v4_l0.parquet` | 6,156 with 1 operator | RL stage 1 |
+| `train_v4_l1.parquet`, `train_v4_l1b2.parquet` | 19,785 + 19,061 with 2 operators | RL stage 2 |
+| `train_v4_l2.parquet` | 21,656 with 5 operators | RL stage 3 |
 
-### 2. Curriculum RL training
+Each RL file has a 200-program `test_*.parquet` companion for validation during training.
 
-Training uses the vendored [verl](verl/) framework (PPO / GRPO-style pipelines under
-[verl/trainer/](verl/trainer/), with the batched Triton reward manager in
-[verl/workers/reward_manager/batch.py](verl/workers/reward_manager/batch.py)). The reward
-combines a correctness term and a speedup term (`speed_reward_type=log`), and the DRPO loss
-(`loss_type=drpo`) trades the two off with a temperature `tau` and a weight `Lambda` that
-follow the curriculum. Correctness/speedup are scored by the custom reward function
-`verl/utils/reward_score/triton_verify.py`.
-
-Starting from an SFT checkpoint, launch `python3 -m verl.trainer.main_ppo` with the DRPO
-overrides. Example (8 GPUs/node × 4 nodes, Qwen2.5-Coder-7B):
+To make new synthetic programs, use the generator (one GPU per worker; every program is run before it
+is kept). `--level N` gives programs with N operators:
 
 ```bash
-#!/bin/bash
-set -x
-
-export WANDB_API_KEY=<your-wandb-key>
-export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-
-# Base model checkpoint from SFT training
-SFT_CHECKPOINT=/path/to/checkpoints/triton-sft/qwen-2.5-coder-7b-instruct/global_step_615
-EXP_NAME="qwen-2.5-coder-7b-drpo-level1-5-tau5-lambda0.1-log-dist"
-PROJECT_NAME="verl_drpo_triton"
-
-python3 -m verl.trainer.main_ppo \
-    algorithm.adv_estimator=grpo \
-    data.train_files=data/stage_merged_all.parquet \
-    data.val_files=data/stage_merged_all.parquet \
-    data.train_batch_size=256 \
-    data.max_prompt_length=8192 \
-    data.max_response_length=8192 \
-    data.filter_overlong_prompts=True \
-    data.truncation='error' \
-    actor_rollout_ref.model.path=${SFT_CHECKPOINT} \
-    actor_rollout_ref.rollout.max_num_batched_tokens=32000 \
-    actor_rollout_ref.actor.optim.lr=1e-6 \
-    actor_rollout_ref.model.use_remove_padding=True \
-    actor_rollout_ref.actor.ppo_mini_batch_size=64 \
-    actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=8 \
-    actor_rollout_ref.actor.use_kl_loss=False \
-    actor_rollout_ref.actor.kl_loss_coef=0.001 \
-    actor_rollout_ref.actor.kl_loss_type=low_var_kl \
-    +actor_rollout_ref.actor.ppo_kl_type=kl \
-    +actor_rollout_ref.actor.delta=1e-4 \
-    +actor_rollout_ref.actor.beta=1e3 \
-    +actor_rollout_ref.actor.tau=5 \
-    +actor_rollout_ref.actor.Lambda=0.1 \
-    +actor_rollout_ref.actor.loss_type=drpo \
-    +actor_rollout_ref.actor.speed_reward_type=log \
-    actor_rollout_ref.actor.entropy_coeff=0 \
-    actor_rollout_ref.model.enable_gradient_checkpointing=True \
-    actor_rollout_ref.actor.fsdp_config.param_offload=True \
-    actor_rollout_ref.actor.fsdp_config.optimizer_offload=True \
-    actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=8 \
-    actor_rollout_ref.rollout.tensor_model_parallel_size=2 \
-    actor_rollout_ref.rollout.name=vllm \
-    actor_rollout_ref.rollout.gpu_memory_utilization=0.5 \
-    actor_rollout_ref.rollout.n=8 \
-    actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=8 \
-    actor_rollout_ref.ref.fsdp_config.param_offload=True \
-    actor_rollout_ref.actor.use_torch_compile=False \
-    actor_rollout_ref.ref.use_torch_compile=False \
-    algorithm.use_kl_in_reward=False \
-    trainer.critic_warmup=0 \
-    trainer.logger=['console','wandb'] \
-    trainer.project_name=${PROJECT_NAME} \
-    trainer.experiment_name=${EXP_NAME} \
-    trainer.balance_batch=False \
-    trainer.n_gpus_per_node=8 \
-    trainer.nnodes=4 \
-    trainer.save_freq=20 \
-    trainer.test_freq=-1 \
-    trainer.total_epochs=1 \
-    trainer.max_actor_ckpt_to_keep=2 \
-    trainer.max_critic_ckpt_to_keep=2 \
-    trainer.val_before_train=False \
-    custom_reward_function.path=verl/utils/reward_score/triton_verify.py $@
+python generator/gen.py --output_file data/random_torch_l2.jsonl --level 2 --target_count 20000
 ```
 
-Adjust `data.train_files`, `actor_rollout_ref.model.path`, `trainer.nnodes` /
-`trainer.n_gpus_per_node`, and the `tau` / `Lambda` curriculum values for your setup.
+See [generator/README.md](generator/README.md) for the options and the supported operators.
+
+### 2. Training
+
+Training uses the vendored [verl](verl/) framework on one node with 8 GPUs. Run every command from the
+repository root.
+
+**Supervised fine-tuning.** Qwen2.5-Coder-7B-Instruct, 10 epochs on `train_sft.parquet`:
+
+```bash
+bash examples/drtriton/sft.sh
+```
+
+The result is released as [siqi00/DRTriton-SFT](https://huggingface.co/siqi00/DRTriton-SFT). To start
+the RL stages from it instead of training your own:
+
+```bash
+huggingface-cli download siqi00/DRTriton-SFT --local-dir checkpoints/drtriton-sft
+```
+
+**Reinforcement learning.** Three DRPO stages on programs of increasing size, each starting from the
+previous stage's model:
+
+| Stage | Data | Epochs | Steps |
+| --- | --- | --- | --- |
+| 1 | `train_v4_l0` (1 operator) | 4 | 768 |
+| 2 | `train_v4_l1` twice, then `train_v4_l1b2` (2 operators) | 1 + 1 + 1 | 618 + 618 + 595 |
+| 3 | `train_v4_l2` (5 operators) | 1 | 676 |
+
+```bash
+bash examples/drtriton/train_rl.sh checkpoints/drtriton-sft
+```
+
+This runs the five training runs in order. Each one is a call to
+[examples/drtriton/rl.sh](examples/drtriton/rl.sh), which holds all the hyperparameters (batch size 32,
+8 rollouts per prompt, learning rate 1e-6, `tau=5`, `Lambda=0.1`, log speed reward). After each run it
+converts the last checkpoint to Hugging Face format in `checkpoints/drtriton/<run>-hf`. The final model,
+`checkpoints/drtriton/stage3-hf`, corresponds to the released
+[siqi00/DRTriton](https://huggingface.co/siqi00/DRTriton).
+
+The reward runs every generated kernel against the PyTorch program in `reward_model.ground_truth`. It
+uses the test templates in [data/config_train.yaml](data/config_train.yaml) and the training GPUs.
+Training logs to the console and to Weights & Biases: set `WANDB_API_KEY`, or remove `'wandb'` from
+`trainer.logger` in `rl.sh` and `sft.sh`.
 
 ### 3. Evaluation
 
@@ -238,6 +300,19 @@ matching output count, type, shape, and dtype; no NaN/Inf; and value agreement
 (`torch.norm(x - y) / (1e-6 + torch.norm(x)) < 1e-3` for floats, exact equality otherwise).
 Speedup is measured with CUDA events after warmup. The exact templates live in
 [data/config.yaml](data/config.yaml).
+
+## Citation
+
+If you use DRTriton, please cite:
+
+```bibtex
+@article{guo2026drtriton,
+  title={DRTriton: Large-Scale Synthetic Data Driven Reinforcement Learning for Triton Kernel Generation},
+  author={Guo, Siqi and Lin, Ming and Yang, Tianbao},
+  journal={arXiv preprint arXiv:2603.21465},
+  year={2026}
+}
+```
 
 ## Acknowledgements
 

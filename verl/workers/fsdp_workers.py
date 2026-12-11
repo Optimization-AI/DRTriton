@@ -1385,7 +1385,8 @@ import ast
 import astor
 import math
 from time import perf_counter
-with open("./data/config.yaml") as f:
+# Test templates the RL reward uses to check and time generated kernels (the version DRTriton was trained with)
+with open("./data/config_train.yaml") as f:
     config = yaml.safe_load(f)
 
 
@@ -1454,26 +1455,7 @@ banned_functions = ['tanh', 'quantized_lstm_cell', 'pixel_shuffle', 'arccos',
                     'not_equal', 'rad2deg_', 'softmax', 'miopen_convolution', 'column_stack']
 
 banned_functions_torch = ["torch." + func for func in banned_functions]
-
-# Torch operations that are permitted inside a Triton submission.
-# Only allocation / metadata / CUDA-utility calls are allowed; any torch.X(...)
-# call whose name is NOT in this set is treated as a computation cheat.
-triton_allowed_torch_ops = {
-    'zeros', 'ones', 'empty', 'full',
-    'zeros_like', 'ones_like', 'empty_like', 'full_like',
-    'tensor', 'as_tensor', 'from_numpy',
-    'arange', 'linspace',
-    'cuda',        # torch.cuda.* namespace access
-    'no_grad', 'inference_mode',
-    'autocast',
-    'Size',
-    'device', 'dtype',
-}
-
 NUM_TESTS = 1
-
-sys.path.append("/scratch/user/siqi_tamu.edu/lpc_triton")
-from run_ray_compile_and_verify_triton import compile_and_compare_triton_kernel_in_subprocess
 
 class EvaluationWorker(Worker):
     def __init__(self, config, tokenizer):
@@ -1667,7 +1649,6 @@ class EvaluationWorker(Worker):
             for match in matches:
                 identifier = match.group(1)
                 identifier_start = match.start(1)  # Start position of the identifier
-                print("identifier: ", identifier)
                 
                 # If the identifier itself is a known module prefix, this is a module path
                 # e.g., "tl.add(" or "triton.language.add(" or "language.add("
@@ -1701,65 +1682,116 @@ class EvaluationWorker(Worker):
         
         return re.sub(pattern, replace_func, code)
 
-    def compute_score(self, *args, **kwargs):
+    def compute_score(self,  *args, **kwargs) :
         solution_str = kwargs["solution_str"]
-        pytorch_code = kwargs["pytorch_code"]
-        pytorch_inputs = kwargs.get("pytorch_inputs", "")
+        pytorch_src = kwargs["ground_truth"]
+        pytorch_src = self.add_cuda_device(pytorch_src)
 
-        # Strip thought block (support both complete and partial <thought> tags)
-        response_without_thought = re.sub(r'<thought>.*?</thought>', '', solution_str, flags=re.DOTALL)
-        if response_without_thought == solution_str:
-            stripped = re.sub(r'^.*?</thought>', '', solution_str, flags=re.DOTALL)
-            if stripped != solution_str:
-                response_without_thought = stripped
-
-        # Extract triton code from ```python block
-        b = response_without_thought.find('```python\n')
-        if b == -1:
-            return 0
-        b += len('```python\n')
-        e = response_without_thought.find('\n```', b)
-        if e == -1:
-            return 0
-        triton_code = response_without_thought[b:e].strip()
-        if not triton_code:
-            return 0
-
-        record = {
-            'triton_code': triton_code,
-            'pytorch_code': pytorch_code,
-            'pytorch_inputs': pytorch_inputs,
-        }
-
-        info, error = compile_and_compare_triton_kernel_in_subprocess(record)
-        if info is None:
-            return 0
-
-        is_correct = info.get('is_pytorch_and_triton_code_same', False)
-        if not is_correct:
-            return 0
-
-        pytorch_latency = info.get('pytorch_code_latency')
-        triton_latency = info.get('triton_code_latency')
-
-        correctness = True
-        speed_reward = 0.0
-        if pytorch_latency is not None and triton_latency is not None:
-            from omegaconf import OmegaConf
-            speed_reward_type = OmegaConf.select(self.config, "actor_rollout_ref.actor.speed_reward_type", default="power")
-            speed_reward_alpha = OmegaConf.select(self.config, "actor_rollout_ref.actor.speed_reward_alpha", default=0.5)
-            speedup_ratio = pytorch_latency / max(1e-9, triton_latency)
-            if speed_reward_type == "power":
-                speed_reward = speedup_ratio ** speed_reward_alpha
-            elif speed_reward_type == "log":
-                speed_reward = math.log(speedup_ratio)
-            else:
-                raise ValueError(f"Unknown speed_reward_type: {speed_reward_type}. Must be 'power' or 'log'")
+        final_score = self.compute_formatting_score(solution_str)
+        if final_score > 0:
+            triton_src = self.extract_triton_code(solution_str)
         else:
-            correctness = False
-            if self.rank == 0:
-                print(f"Timing measurement failed: no timing data (triton_latency={triton_latency}, pytorch_latency={pytorch_latency})")
+            if self.config.actor_rollout_ref.actor.loss_type in ['drpo', 'disco_logL']:
+                return 0
+            else:
+                return final_score
 
+        if not 'pytorch_fused_operator' in pytorch_src:
+            pytorch_src = pytorch_src.replace("fused_operator", "pytorch_fused_operator")
+        
+        if not "triton_fused_operator" in triton_src:
+            triton_src = triton_src.replace("fused_operator", "triton_fused_operator")
+
+        # Check for multiple kernels - only 1 kernel is allowed
+        kernel_count = len(self.triton_jit_pattern.findall(triton_src))
+        if kernel_count > 1:
+            if self.config.actor_rollout_ref.actor.loss_type in ['drpo', 'disco_logL']:
+                return 0
+            else:
+                return final_score
+
+        try:
+            triton_src_dummy = self.replace_triton_with_pass(triton_src)
+            compile(triton_src, "<triton>", "exec")
+            compile(triton_src_dummy, "<triton>", "exec")
+        except Exception as e:
+            if self.config.actor_rollout_ref.actor.loss_type in ['drpo', 'disco_logL']:
+                return 0
+            else:
+                return final_score
+        else:
+            final_score += 0.1
+
+        # Check for banned operations early to avoid running expensive tests
+        has_banned = self.has_banned_operations(triton_src)
+        run_dummy = not has_banned
+        run_timing = run_dummy and self.config.actor_rollout_ref.actor.loss_type == 'drpo'
+        
+        results = self.run_unified_test(
+            triton_code=triton_src,
+            pytorch_code=pytorch_src,
+            triton_code_dummy=triton_src_dummy if run_dummy else None,
+            run_dummy_validation=run_dummy,
+            run_timing=run_timing,
+            num_tests=NUM_TESTS,
+            num_repeats=1,
+            timeout=30.0
+        )
+
+        # print(results)
+        
+        # Check validation result
+        if not results.get("success", False) or not results.get("validation", {}).get("success", False):
+            if self.config.actor_rollout_ref.actor.loss_type in ['drpo', 'disco_logL']:
+                return 0
+            else:
+                return final_score
+        
+        # Determine result score based on dummy validation
+        # Reuse the has_banned check from earlier to avoid redundant computation
+        if has_banned:
+            result_score = final_score - 0.3
+        else:
+            if results.get("dummy_validation", {}).get("success", False):
+                result_score = final_score - 0.3
+            else:
+                result_score = final_score + 1.0
+        
+        correctness = result_score == 1.5
+        speed_reward = 0.0
+        # Apply timing reward if applicable
+        if self.config.actor_rollout_ref.actor.loss_type == 'drpo' and correctness:
+            timing_result = results.get("timing", {})
+            if not timing_result.get("success", False):
+                # Timing measurement failed, penalize the score
+                error_msg = timing_result.get("error", "Unknown timing error")
+                correctness = False
+                if error_msg:
+                    print(f"Timing measurement failed: {error_msg}")
+            else:
+                # Calculate speed reward based on timing comparison
+                triton_time = timing_result.get("triton_time")
+                pytorch_time = timing_result.get("pytorch_time")
+                if triton_time and pytorch_time:
+                    # Get speed reward configuration
+                    from omegaconf import OmegaConf
+                    speed_reward_type = OmegaConf.select(self.config, "actor_rollout_ref.actor.speed_reward_type", default="power")
+                    speed_reward_alpha = OmegaConf.select(self.config, "actor_rollout_ref.actor.speed_reward_alpha", default=0.5)
+                    
+                    speedup_ratio = pytorch_time / triton_time
+                    
+                    if speed_reward_type == "power":
+                        # Type 1: (pytorch/triton)^alpha
+                        speed_reward = speedup_ratio ** speed_reward_alpha
+                    elif speed_reward_type == "log":
+                        # Type 2: log(pytorch/triton)
+                        speed_reward = math.log(speedup_ratio)
+                    else:
+                        raise ValueError(f"Unknown speed_reward_type: {speed_reward_type}. Must be 'power' or 'log'")
+                else:
+                    correctness = False
+                    print(f"Timing measurement failed: no timing data")
+            
         if self.config.actor_rollout_ref.actor.loss_type == 'drpo':
             if correctness:
                 return speed_reward
@@ -1771,28 +1803,20 @@ class EvaluationWorker(Worker):
             else:
                 return 0
         else:
-            if correctness:
-                return 1 + speed_reward
-            else:
-                return 0
+            return result_score
 
     @register(dispatch_mode=Dispatch.DP_COMPUTE_PROTO)
     def reward_fn(self, data: DataProto):
-        # Do NOT move data to CUDA here — doing so would initialize the CUDA context
-        # in this process, and compile_and_compare_triton_kernel_in_subprocess uses
-        # fork(). A forked child cannot re-initialize CUDA and would crash with
-        # "RuntimeError: Cannot re-initialize CUDA in forked subprocess."
-        reward_tensor = torch.zeros(
-            data.batch["responses"].shape, dtype=torch.float32
-        )  # CPU tensor is fine; NaiveRewardManager reads rm_scores on any device
+        data = data.to(torch.cuda.current_device())
+        
+        reward_tensor = torch.zeros_like(data.batch["responses"], dtype=torch.float32)
 
         # Batch decode all responses at once for better performance
         batch_size = len(data)
         response_strings = []
-        pytorch_codes = []
-        pytorch_inputs_list = []
+        ground_truths = []
         valid_response_lengths = []
-
+        
         for i in range(batch_size):
             data_item = data[i]  # DataProtoItem
             prompt_ids = data_item.batch["prompts"]
@@ -1800,16 +1824,13 @@ class EvaluationWorker(Worker):
             response_ids = data_item.batch["responses"]
             valid_response_length = data_item.batch["attention_mask"][prompt_length:].sum()
             valid_response_ids = response_ids[:valid_response_length]
-
+            
             # decode
             response_str = self.tokenizer.decode(valid_response_ids, skip_special_tokens=True)
-            reward_model = data_item.non_tensor_batch["reward_model"]
-            pytorch_code   = reward_model["pytorch_code"]
-            pytorch_inputs = reward_model.get("pytorch_inputs", "")
-
+            ground_truth = data_item.non_tensor_batch["reward_model"]["ground_truth"]
+            
             response_strings.append(response_str)
-            pytorch_codes.append(pytorch_code)
-            pytorch_inputs_list.append(pytorch_inputs)
+            ground_truths.append(ground_truth)
             valid_response_lengths.append(valid_response_length)
 
         # Process all samples sequentially (each GPU can only evaluate one program at a time)
@@ -1817,10 +1838,10 @@ class EvaluationWorker(Worker):
         # Each rank processes its portion of the batch (Dispatch.DP_COMPUTE_PROTO handles distribution)
         if self.rank == 0 and batch_size > 0:
             print(f"[Rank {self.rank}] Processing {batch_size} evaluation samples")
-
-        for i, (response_str, pytorch_code, pytorch_inputs) in enumerate(zip(response_strings, pytorch_codes, pytorch_inputs_list)):
+        
+        for i, (response_str, ground_truth) in enumerate(zip(response_strings, ground_truths)):
             try:
-                score = self.compute_score(solution_str=response_str, pytorch_code=pytorch_code, pytorch_inputs=pytorch_inputs)
+                score = self.compute_score(solution_str=response_str, ground_truth=ground_truth)
                 reward_tensor[i, valid_response_lengths[i] - 1] = score
             except Exception as exc:
                 if self.rank == 0:  # Only print from rank 0 to avoid log spam
@@ -1831,451 +1852,4 @@ class EvaluationWorker(Worker):
             "rm_scores": reward_tensor,
         })
 
-
-class EvaluationWorkerTriton(Worker):
-    """
-    Clean-room EvaluationWorker that delegates all Triton correctness and
-    speed measurement to compile_and_compare_triton_kernel_in_subprocess
-    from run_ray_compile_and_verify_triton.py.
-
-    Uses spawn_method="spawn" so that the subprocess starts with a fresh
-    Python interpreter and never inherits the parent's CUDA context (which
-    Worker.__init__ initialises via torch.cuda.get_device_name()).
-    """
-
-    def __init__(self, config, tokenizer):
-        super().__init__()
-        self.tokenizer = tokenizer
-        self.config = config
-
-    def compute_score(self, solution_str: str, pytorch_code: str, pytorch_inputs: str, sample_idx: int = -1) -> float:
-        import re
-        import math
-
-        # --- 1. Strip <thought> block ---
-        response = re.sub(r'<thought>.*?</thought>', '', solution_str, flags=re.DOTALL)
-
-        # --- 2. Extract ```python ... ``` block ---
-        marker_open = '```python\n'
-        marker_close = '\n```'
-        b = response.find(marker_open)
-        if b == -1:
-            return 0.0
-        b += len(marker_open)
-        e = response.find(marker_close, b)
-        if e == -1:
-            return 0.0
-        triton_code = response[b:e].strip()
-        if not triton_code:
-            return 0.0
-
-        # --- 3. Anti-cheat: require a real Triton kernel, no computation via torch ---
-        # Must define at least one @triton.jit kernel.
-        if not re.search(r'@triton\.jit', triton_code):
-            return 0.0
-        # Any torch.a.b.c(...) call whose first attribute is not on the allowlist counts as
-        # cheating (e.g. torch.relu, torch.nn.functional.avg_pool2d, torch.matmul).
-        # The regex matches the full chained call; we only check the first attribute so that
-        # torch.cuda.current_device() (first attr "cuda") is still allowed.
-        for match in re.finditer(r'\btorch(\.[a-zA-Z_][a-zA-Z0-9_]*)+\s*\(', triton_code):
-            first_attr = match.group(0).split('.')[1]  # e.g. "nn" from "torch.nn.functional.avg_pool2d("
-            if first_attr not in triton_allowed_torch_ops:
-                return 0.0
-
-        # --- 4. Build record ---
-        record = {
-            'triton_code': triton_code,
-            'pytorch_code': pytorch_code,
-            'pytorch_inputs': pytorch_inputs,
-        }
-
-        # --- 5. Run verification in a FRESH subprocess (spawn, not fork) ---
-        # Worker.__init__ calls torch.cuda.get_device_name() which initialises
-        # the CUDA runtime; fork would inherit that context and crash inside
-        # the child. spawn starts a clean interpreter with no CUDA state.
-        try:
-            info, error = compile_and_compare_triton_kernel_in_subprocess(record, spawn_method="spawn")
-        except Exception:
-            return 0.0
-
-        if info is None:
-            return 0.0
-
-        # --- 6. Correctness gate ---
-        is_correct = info.get('is_pytorch_and_triton_code_same', False)
-        if not is_correct:
-            return 0.0
-
-        # --- 7. Speed reward ---
-        pytorch_latency = info.get('pytorch_code_latency')
-        triton_latency = info.get('triton_code_latency')
-
-        speed_reward = 0.0
-        timing_ok = (pytorch_latency is not None and triton_latency is not None and triton_latency > 0)
-        if timing_ok:
-            from omegaconf import OmegaConf
-            speed_reward_type = OmegaConf.select(self.config, "actor_rollout_ref.actor.speed_reward_type", default="power")
-            speed_reward_alpha = float(OmegaConf.select(self.config, "actor_rollout_ref.actor.speed_reward_alpha", default=0.5))
-            speedup = pytorch_latency / triton_latency
-            if speed_reward_type == "log":
-                speed_reward = math.log(max(speedup, 1e-9))
-            else:
-                speed_reward = speedup ** speed_reward_alpha
-        # --- 8. Loss-type branching ---
-        try:
-            loss_type = self.config.actor_rollout_ref.actor.loss_type
-        except Exception:
-            loss_type = ''
-
-        if loss_type == 'drpo':
-            return speed_reward
-        elif loss_type == 'disco_logL':
-            return 1.0
-        else:
-            return 1.0 + speed_reward
-
-    @register(dispatch_mode=Dispatch.DP_COMPUTE_PROTO)
-    def reward_fn(self, data: DataProto) -> DataProto:
-        batch_size = len(data)
-        # CPU tensor — NaiveRewardManager accepts rm_scores on any device
-        reward_tensor = torch.zeros(data.batch["responses"].shape, dtype=torch.float32)
-
-        for i in range(batch_size):
-            try:
-                data_item = data[i]
-                prompt_length = data_item.batch["prompts"].shape[-1]
-                response_ids = data_item.batch["responses"]
-                valid_len = int(data_item.batch["attention_mask"][prompt_length:].sum())
-                response_str = self.tokenizer.decode(response_ids[:valid_len], skip_special_tokens=True)
-
-                reward_model = data_item.non_tensor_batch["reward_model"]
-                pytorch_code = reward_model.get("pytorch_code", "")
-                pytorch_inputs = reward_model.get("pytorch_inputs", "")
-
-                score = self.compute_score(solution_str=response_str, pytorch_code=pytorch_code, pytorch_inputs=pytorch_inputs, sample_idx=i)
-            except Exception:
-                score = 0.0
-
-            reward_tensor[i, valid_len - 1] = score
-
-        return DataProto.from_single_dict({"rm_scores": reward_tensor})
-
-
-##### support rollout / reward compute on the same gpu #####
-# sys.path.append("/scratch/user/siqi_tamu.edu/pytorch-to-cuda-llm")
-# import ray
-# from ray.util.scheduling_strategies import NodeAffinitySchedulingStrategy
-# # from pytorch2cuda_reward import compute_cpu_reward_score, compute_gpu_reward_score, prepare_gpu_reward_sample
-# import time
-# from ray.util import get_node_ip_address
-
-
-# from myutils import run_func_in_subprocess, extract_tag
-# from nvrtc_utils import NVRTC_Kernel
-# from run_ray_compile_and_verify_nvrtc import (
-#     _get_nvrtc_include_dirs_from_env,
-#     __hot_fix_cuda_code_include_math__,
-#     _build_kernel_from_python_block,
-#     _build_kernel_from_meta_fallback,
-#     cuda_default_device,
-# )
-# import math
-# import re as _re
-
-
-# def compute_gpu_reward_score(response, pytorch_code, pytorch_inputs, meta_data):
-#     sample = {}
-#     sample['gpu_reward_score'] = 0
- 
-#     # Strip thought block and detect its presence.
-#     # Accept two formats:
-#     #   1. Complete:  <thought>...</thought>
-#     #   2. Partial:   response starts mid-thought (opening tag omitted by model),
-#     #                 ends with </thought>
-#     response_without_thought = _re.sub(r'<thought>.*?</thought>', '', response, flags=_re.DOTALL)
-#     if response_without_thought == response:
-#         # No complete tag pair found — try stripping everything up to </thought>
-#         stripped = _re.sub(r'^.*?</thought>', '', response, flags=_re.DOTALL)
-#         if stripped != response:
-#             response_without_thought = stripped
- 
-#     has_thought = (response_without_thought != response)
-#     if has_thought:
-#         sample['gpu_reward_score'] += 1
-#     else:
-#         return sample
- 
-#     # check cpp block (use stripped response for code extraction)
-#     cuda_code = extract_tag(response_without_thought, "```cpp\n", "\n```")
-#     if cuda_code is not None and len(cuda_code) > 0:
-#         sample['gpu_reward_score'] += 1
-#     else:
-#         return sample
- 
-#     # Extract optional python block (kernel constructor overrides for grid/block)
-#     python_block = extract_tag(response_without_thought, "```python\n", "\n```") or ''
- 
-#     # Setup
-#     context = {}
-#     exec(pytorch_code, context)
-#     exec(pytorch_inputs, context)
- 
-#     if "fused_operator" not in context:
-#         raise KeyError("fused_operator not defined in provided PyTorch code.")
-#     if "get_inputs" not in context:
-#         raise KeyError("get_inputs not defined in provided PyTorch code.")
-#     fused_operator = context["fused_operator"]
-#     get_inputs = context["get_inputs"]
- 
-#     device = torch.device("cuda:0")
-#     torch.cuda.set_device(device)
- 
-#     include_dirs = _get_nvrtc_include_dirs_from_env()
-#     cuda_code = __hot_fix_cuda_code_include_math__(cuda_code)
- 
-#     # Build NVRTC kernel — prefer python_block (supports custom grid/block for
-#     # reduction kernels), fall back to meta_data for old-format responses.
-#     if python_block and python_block.strip():
-#         try:
-#             cuda_kernel = _build_kernel_from_python_block(python_block, cuda_code, include_dirs)
-#         except Exception:
-#             record_fallback = {
-#                 'meta': {
-#                     'input_shapes':  meta_data['input_shapes'],
-#                     'input_dtypes':  meta_data['input_dtypes'],
-#                     'output_shape':  meta_data['output_shape'],
-#                     'output_dtype':  meta_data['output_dtype'],
-#                 }
-#             }
-#             cuda_kernel = _build_kernel_from_meta_fallback(record_fallback, cuda_code, include_dirs)
-#     else:
-#         record_fallback = {
-#             'meta': {
-#                 'input_shapes':  meta_data['input_shapes'],
-#                 'input_dtypes':  meta_data['input_dtypes'],
-#                 'output_shape':  meta_data['output_shape'],
-#                 'output_dtype':  meta_data['output_dtype'],
-#             }
-#         }
-#         cuda_kernel = _build_kernel_from_meta_fallback(record_fallback, cuda_code, include_dirs)
- 
-#     # Generate a stable base set of inputs on GPU (reused across correctness trials)
-#     with cuda_default_device():
-#         base_input_tensors = get_inputs()
-#     if not isinstance(base_input_tensors, (list, tuple)):
-#         raise TypeError("get_inputs must return a list or tuple of tensors.")
-#     base_input_tensors = [x.to(device) for x in base_input_tensors]
- 
-#     # Correctness check — perturb slightly each trial to exercise different values
-#     is_pytorch_and_cuda_code_same = True
-#     for _ in range(3):
-#         input_tensors = [t + torch.randn_like(t) * 1e-3 for t in base_input_tensors]
-#         out_pytorch = fused_operator(*input_tensors)
-#         out_cuda = cuda_kernel(input_tensors)
- 
-#         out_pytorch_seq = (out_pytorch,) if isinstance(out_pytorch, torch.Tensor) else tuple(out_pytorch)
-#         out_cuda_seq    = (out_cuda,)    if isinstance(out_cuda,    torch.Tensor) else tuple(out_cuda)
- 
-#         if len(out_pytorch_seq) != len(out_cuda_seq):
-#             is_pytorch_and_cuda_code_same = False
-#             break
- 
-#         torch.cuda.synchronize(device)
-#         for x, y in zip(out_pytorch_seq, out_cuda_seq):
-#             if not torch.all(torch.isclose(x, y, rtol=1e-3, atol=1e-3)):
-#                 is_pytorch_and_cuda_code_same = False
-#                 break
-#         if not is_pytorch_and_cuda_code_same:
-#             break
- 
-#     if not is_pytorch_and_cuda_code_same:
-#         return sample
- 
-#     sample['gpu_reward_score'] += 5
- 
-#     # Accurate GPU timing via CUDA events (avoids CPU-GPU sync overhead)
-#     start_event = torch.cuda.Event(enable_timing=True)
-#     end_event   = torch.cuda.Event(enable_timing=True)
-#     n_timing    = 10
- 
-#     # PyTorch baseline timing
-#     for _ in range(3):  # warm up
-#         fused_operator(*base_input_tensors)
-#     start_event.record()
-#     for _ in range(n_timing):
-#         fused_operator(*base_input_tensors)
-#     end_event.record()
-#     torch.cuda.synchronize(device)
-#     pytorch_code_latency = start_event.elapsed_time(end_event) / n_timing / 1000.0
-#     sample['pytorch_code_latency'] = pytorch_code_latency
- 
-#     def get_inference_latency(input_tensors):
-#         cuda_kernel(input_tensors)  # warm up
-#         torch.cuda.synchronize(device)
-#         start_event.record()
-#         for _ in range(n_timing):
-#             cuda_kernel(input_tensors)
-#         end_event.record()
-#         torch.cuda.synchronize(device)
-#         return start_event.elapsed_time(end_event) / n_timing / 1000.0
- 
-#     # Sweep block sizes only for elementwise kernels (kernel_grid is None).
-#     # For reduction kernels the LLM already fixed grid/block in the python block.
-#     if cuda_kernel.kernel_grid is None:
-#         best_cuda_code_latency = 9999.0
-#         best_kernel_block = None
-#         for kernel_block in [64, 128, 256, 512, 1024]:
-#             cuda_kernel.kernel_block = kernel_block
-#             cuda_code_latency = get_inference_latency(base_input_tensors)
-#             if cuda_code_latency < best_cuda_code_latency:
-#                 best_cuda_code_latency = cuda_code_latency
-#                 best_kernel_block = kernel_block
-#     else:
-#         best_cuda_code_latency = get_inference_latency(base_input_tensors)
-#         best_kernel_block = cuda_kernel.kernel_block[0] if cuda_kernel.kernel_block else None
- 
-#     sample['cuda_code_latency']  = best_cuda_code_latency
-#     sample['best_kernel_block']  = best_kernel_block
-  
-#     return sample
-
-
-# class EvaluationWorker_NVRTC(Worker):
-#     def __init__(self, config, tokenizer):
-#         super().__init__()
-#         self.config = config
-#         self.tokenizer = tokenizer
-#         self.node_id = ray.get_runtime_context().get_node_id()
-#         self.node_ip = get_node_ip_address()
-
-#     @register(dispatch_mode=Dispatch.DIRECT_ROLLOUT_METHOD)
-#     def get_node_id(self):
-#         return self.node_id
-
-#     @register(dispatch_mode=Dispatch.DIRECT_ROLLOUT_METHOD)
-#     def get_node_ip(self):
-#         return self.node_ip
-
-#     def compute_score(self, response_str: str, meta_data: dict, pytorch_code: str, pytorch_inputs: str) -> float:
-#         """
-#         Run compute_gpu_reward_score in a subprocess and translate the raw
-#         gpu_reward_score dict into a final scalar reward using the same
-#         loss_type branching as EvaluationWorker.compute_score.
-#         """
-#         info = run_func_in_subprocess(
-#             compute_gpu_reward_score,
-#             {
-#                 "response":       response_str,
-#                 "pytorch_code":   pytorch_code,
-#                 "pytorch_inputs": pytorch_inputs,
-#                 "meta_data":      meta_data,
-#             },
-#             timeout=60,
-#         )
-
-#         if info is None:
-#             return 0
-
-#         raw_score          = info.get("gpu_reward_score", 0)
-#         pytorch_latency    = info.get("pytorch_code_latency")
-#         cuda_latency       = info.get("cuda_code_latency")
-
-#         # correctness: raw_score reaches 7 (1 thought + 1 cpp + 5 correctness)
-#         # only when the outputs matched; speed bonus is added on top of that.
-#         correctness = raw_score >= 7
-
-#         # Recompute speed_reward from the stored latencies so the loss_type
-#         # branches below have access to it independently.
-#         speed_reward = 0.0
-#         if correctness and pytorch_latency is not None and cuda_latency is not None:
-#             from omegaconf import OmegaConf
-#             speed_reward_type  = OmegaConf.select(self.config, "actor_rollout_ref.actor.speed_reward_type",  default="log")
-#             speed_reward_alpha = OmegaConf.select(self.config, "actor_rollout_ref.actor.speed_reward_alpha", default=0.5)
-#             speedup_ratio = pytorch_latency / max(1e-9, cuda_latency)
-#             if speed_reward_type == "power":
-#                 speed_reward = speedup_ratio ** speed_reward_alpha
-#             elif speed_reward_type == "log":
-#                 speed_reward = math.log(speedup_ratio)
-#             else:
-#                 raise ValueError(f"Unknown speed_reward_type: {speed_reward_type}. Must be 'power' or 'log'")
-
-#         loss_type = self.config.actor_rollout_ref.actor.loss_type
-#         if loss_type == 'drpo':
-#             return speed_reward if correctness else 0
-#         elif loss_type == 'disco_logL':
-#             return 1 if correctness else 0
-#         else:
-#             return (1 + speed_reward) if correctness else 0
-
-#     @register(dispatch_mode=Dispatch.DP_COMPUTE_PROTO)
-#     def reward_fn(self, data: DataProto) -> DataProto:
-#         data = data.to(torch.cuda.current_device())
-
-#         reward_tensor = torch.zeros_like(data.batch["responses"], dtype=torch.float32)
-
-#         batch_size = len(data)
-#         response_strings    = []
-#         meta_datas          = []
-#         pytorch_codes       = []
-#         pytorch_inputs_list = []
-#         valid_response_lengths = []
-
-#         for i in range(batch_size):
-#             data_item     = data[i]
-#             prompt_ids    = data_item.batch["prompts"]
-#             prompt_length = prompt_ids.shape[-1]
-#             response_ids  = data_item.batch["responses"]
-#             valid_response_length = data_item.batch["attention_mask"][prompt_length:].sum()
-#             valid_response_ids    = response_ids[:valid_response_length]
-
-#             response_str = self.tokenizer.decode(valid_response_ids, skip_special_tokens=True)
-#             reward_model = data_item.non_tensor_batch["reward_model"]
-
-#             response_strings.append(response_str)
-#             meta_datas.append(reward_model["meta"])
-#             pytorch_codes.append(reward_model["pytorch_code"])
-#             pytorch_inputs_list.append(reward_model["pytorch_inputs"])
-#             valid_response_lengths.append(valid_response_length)
-
-#         if self.rank == 0 and batch_size > 0:
-#             print(f"[Rank {self.rank}] Processing {batch_size} GPU evaluation samples")
-
-#         EVAL_BATCH_SIZE = 4
-
-#         def _eval_one(args):
-#             """Evaluate a single sample; returns (index, score)."""
-#             idx, response_str, meta_data, pytorch_code, pytorch_inputs = args
-#             try:
-#                 score = self.compute_score(
-#                     response_str=response_str,
-#                     meta_data=meta_data,
-#                     pytorch_code=pytorch_code,
-#                     pytorch_inputs=pytorch_inputs,
-#                 )
-#             except Exception as exc:
-#                 if self.rank == 0:
-#                     print(f"[Rank {self.rank}] GPU evaluation failed for sample {idx}: {exc}")
-#                 score = 0.0
-#             return idx, score
-
-#         # Process in chunks of EVAL_BATCH_SIZE, each chunk evaluated concurrently.
-#         for chunk_start in range(0, batch_size, EVAL_BATCH_SIZE):
-#             chunk_end = min(chunk_start + EVAL_BATCH_SIZE, batch_size)
-#             chunk_args = [
-#                 (
-#                     i,
-#                     response_strings[i],
-#                     meta_datas[i],
-#                     pytorch_codes[i],
-#                     pytorch_inputs_list[i],
-#                 )
-#                 for i in range(chunk_start, chunk_end)
-#             ]
-
-#             with concurrent.futures.ThreadPoolExecutor(max_workers=EVAL_BATCH_SIZE) as executor:
-#                 futures = {executor.submit(_eval_one, args): args[0] for args in chunk_args}
-#                 for future in concurrent.futures.as_completed(futures):
-#                     idx, score = future.result()
-#                     reward_tensor[idx, valid_response_lengths[idx] - 1] = score
-
-#         return DataProto.from_single_dict({"rm_scores": reward_tensor})
+        

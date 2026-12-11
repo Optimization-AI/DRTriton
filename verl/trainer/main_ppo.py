@@ -16,7 +16,6 @@ Note that we don't combine the main with ray_trainer as ray_trainer is used by o
 """
 
 import os
-os.environ['PYTORCH_CUDA_ALLOC_CONF'] = 'expandable_segments:False'
 
 import hydra
 import ray
@@ -104,7 +103,7 @@ class TaskRunner:
         if config.actor_rollout_ref.actor.strategy in ["fsdp", "fsdp2"]:
             assert config.critic.strategy in ["fsdp", "fsdp2"]
             from verl.single_controller.ray import RayWorkerGroup
-            from verl.workers.fsdp_workers import ActorRolloutRefWorker, AsyncActorRolloutRefWorker, CriticWorker, EvaluationWorkerTriton
+            from verl.workers.fsdp_workers import ActorRolloutRefWorker, AsyncActorRolloutRefWorker, CriticWorker, EvaluationWorker
 
             actor_rollout_cls = AsyncActorRolloutRefWorker if config.actor_rollout_ref.rollout.mode == "async" else ActorRolloutRefWorker
             ray_worker_group_cls = RayWorkerGroup
@@ -125,7 +124,7 @@ class TaskRunner:
         role_worker_mapping = {
             Role.ActorRollout: ray.remote(actor_rollout_cls),
             Role.Critic: ray.remote(CriticWorker),
-            Role.Evaluation: ray.remote(EvaluationWorkerTriton)
+            Role.Evaluation: ray.remote(EvaluationWorker)
         }
 
         global_pool_id = "global_pool"

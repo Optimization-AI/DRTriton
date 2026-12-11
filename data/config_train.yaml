@@ -1,0 +1,309 @@
+validate_triton_code: |
+  import torch
+
+  {triton_code}
+
+  {pytorch_code}
+
+  if __name__ == "__main__":
+
+    for repeat in range(10):
+      inputs = get_inputs()
+      new_inputs = [x.cuda() for x in inputs]
+      inputs = new_inputs
+      pytorch_outputs = pytorch_fused_operator(*inputs)
+      triton_outputs = triton_fused_operator(*inputs)
+      if len(pytorch_outputs) != len(triton_outputs):
+        print(f"Incorrect triton kernel. The number of output of pytorch code is {{len(pytorch_outputs)}}. However, the number of output of triton code is {{len(triton_outputs)}}")
+        exit(1)
+      
+      for i in range(len(pytorch_outputs)):
+        x = pytorch_outputs[i]
+        y = triton_outputs[i]
+
+        if type(x) != type(y):
+          print(f"Incorrect triton kernel. The {{i}}-th of output of pytorch code is type {{type(x)}}. However, The {{i}}-th of output of triton code is type {{type(y)}}")
+          exit(1)
+
+        if x.shape != y.shape:
+          print(f"Incorrect triton kernel. The {{i}}-th of output of pytorch code is of shape {{x.shape}}. However, The {{i}}-th of output of triton code is  of shape {{y.shape}}")
+          exit(1)
+        
+        # Check dtype before comparison
+        if x.dtype != y.dtype:
+          print(f"Incorrect triton kernel. The {{i}}-th of output of pytorch code is dtype {{x.dtype}}. However, The {{i}}-th of output of triton code is dtype {{y.dtype}}")
+          exit(1)
+          
+        if torch.isnan(x).any():
+          print(f"PyTorch output {{i}} contains NaN values")
+          exit(1)
+        if torch.isinf(x).any():
+          print(f"PyTorch output {{i}} contains Inf values")
+          exit(1)
+                
+        if torch.isnan(y).any():
+          print(f"Triton output {{i}} contains NaN values")
+          exit(1)
+        if torch.isinf(y).any():
+          print(f"Triton output {{i}} contains Inf values")
+          exit(1)
+        
+
+        # Use appropriate comparison based on dtype
+        if x.dtype in [torch.float16, torch.float32, torch.float64, torch.bfloat16]:
+          # For float types, use norm-based comparison
+          if torch.norm(x-y) / (1e-6 + torch.norm(x)) > 1e-3:
+            print(f"Incorrect triton kernel. The {{i}}-th of outputs are not equal.")
+            exit(1)
+        else:
+          # For integer, bool, and other types, use exact equality
+          if not torch.equal(x, y):
+            print(f"Incorrect triton kernel. The {{i}}-th of outputs are not equal.")
+            exit(1)
+    
+    exit(0)
+
+validate_triton_code_without_main: |
+  import torch
+
+  {triton_code}
+
+  {pytorch_code}
+
+
+validate_triton_code_fast: |
+  import torch
+
+  {triton_code}
+
+  {pytorch_code}
+
+  if __name__ == "__main__":
+
+    for repeat in range(1):
+      inputs = get_inputs()
+      new_inputs = [x.cuda() for x in inputs]
+      inputs = new_inputs
+      pytorch_outputs = pytorch_fused_operator(*inputs)
+      triton_outputs = triton_fused_operator(*inputs)
+      if len(pytorch_outputs) != len(triton_outputs):
+        print(f"Incorrect triton kernel. The number of output of pytorch code is {{len(pytorch_outputs)}}. However, the number of output of triton code is {{len(triton_outputs)}}")
+        exit(1)
+      
+      for i in range(len(pytorch_outputs)):
+        x = pytorch_outputs[i]
+        y = triton_outputs[i]
+
+        if type(x) != type(y):
+          print(f"Incorrect triton kernel. The {{i}}-th of output of pytorch code is type {{type(x)}}. However, The {{i}}-th of output of triton code is type {{type(y)}}")
+          exit(1)
+
+        if x.shape != y.shape:
+          print(f"Incorrect triton kernel. The {{i}}-th of output of pytorch code is of shape {{x.shape}}. However, The {{i}}-th of output of triton code is  of shape {{y.shape}}")
+          exit(1)
+        
+        # Check dtype before comparison
+        if x.dtype != y.dtype:
+          print(f"Incorrect triton kernel. The {{i}}-th of output of pytorch code is dtype {{x.dtype}}. However, The {{i}}-th of output of triton code is dtype {{y.dtype}}")
+          exit(1)
+          
+        if torch.isnan(x).any():
+          print(f"PyTorch output {{i}} contains NaN values")
+          exit(1)
+        if torch.isinf(x).any():
+          print(f"PyTorch output {{i}} contains Inf values")
+          exit(1)
+                
+        if torch.isnan(y).any():
+          print(f"Triton output {{i}} contains NaN values")
+          exit(1)
+        if torch.isinf(y).any():
+          print(f"Triton output {{i}} contains Inf values")
+          exit(1)
+        
+
+        # Use appropriate comparison based on dtype
+        if x.dtype in [torch.float16, torch.float32, torch.float64, torch.bfloat16]:
+          # For float types, use norm-based comparison
+          if torch.norm(x-y) / (1e-6 + torch.norm(x)) > 1e-3:
+            print(f"Incorrect triton kernel. The {{i}}-th of outputs are not equal.")
+            exit(1)
+        else:
+          # For integer, bool, and other types, use exact equality
+          if not torch.equal(x, y):
+            print(f"Incorrect triton kernel. The {{i}}-th of outputs are not equal.")
+            exit(1)
+    
+    exit(0)
+
+unified_triton_test: |
+  import torch
+  import json
+  import sys
+  import os
+  from time import perf_counter
+
+  {triton_code}
+
+  {pytorch_code}
+
+  {triton_code_dummy}
+
+  # Get parameters from environment variables
+  num_tests = int(os.environ.get("NUM_TESTS", "3"))
+  num_repeats = int(os.environ.get("NUM_REPEATS", "1"))
+  run_dummy_validation = os.environ.get("RUN_DUMMY_VALIDATION", "false").lower() == "true"
+  run_timing = os.environ.get("RUN_TIMING", "false").lower() == "true"
+
+  # Get the functions and input generator
+  try:
+      triton_fn = triton_fused_operator
+      pytorch_fn = pytorch_fused_operator
+      get_inputs = get_inputs
+      if run_dummy_validation:
+          try:
+              triton_dummy_fn = triton_fused_operator_dummy
+          except NameError:
+              error_msg = {{"error": "triton_fused_operator_dummy not found. Dummy code may be missing.", "success": False}}
+              print(json.dumps(error_msg), file=sys.stderr)
+              sys.exit(1)
+  except NameError as e:
+      error_msg = {{"error": f"Missing required function: {{e}}", "success": False}}
+      print(json.dumps(error_msg), file=sys.stderr)
+      sys.exit(1)
+
+  def validate_correctness(triton_func, num_repeats):
+      """Validate correctness by comparing triton and pytorch outputs"""
+      for repeat in range(num_repeats):
+          try:
+              inputs = get_inputs()
+              new_inputs = [x.cuda() for x in inputs]
+              inputs = new_inputs
+              pytorch_outputs = pytorch_fn(*inputs)
+              triton_outputs = triton_func(*inputs)
+              
+              if len(pytorch_outputs) != len(triton_outputs):
+                  return {{"success": False, "error": f"Incorrect triton kernel. The number of output of pytorch code is {{len(pytorch_outputs)}}. However, the number of output of triton code is {{len(triton_outputs)}}"}}
+              
+              for i in range(len(pytorch_outputs)):
+                  x = pytorch_outputs[i]
+                  y = triton_outputs[i]
+
+                  if type(x) != type(y):
+                      return {{"success": False, "error": f"Incorrect triton kernel. The {{i}}-th of output of pytorch code is type {{type(x)}}. However, The {{i}}-th of output of triton code is type {{type(y)}}"}}
+
+                  if x.shape != y.shape:
+                      return {{"success": False, "error": f"Incorrect triton kernel. The {{i}}-th of output of pytorch code is of shape {{x.shape}}. However, The {{i}}-th of output of triton code is  of shape {{y.shape}}"}}
+                  
+                  # Check dtype before comparison
+                  if x.dtype != y.dtype:
+                      return {{"success": False, "error": f"Incorrect triton kernel. The {{i}}-th of output of pytorch code is dtype {{x.dtype}}. However, The {{i}}-th of output of triton code is dtype {{y.dtype}}"}}
+                          
+                  if torch.isnan(x).any():
+                    return {{"success": False, "error": f"PyTorch output {{i}} contains NaN values"}}
+                  if torch.isinf(x).any():
+                    return {{"success": False, "error": f"PyTorch output {{i}} contains Inf values"}}
+                            
+                  if torch.isnan(y).any():
+                    return {{"success": False, "error": f"Triton output {{i}} contains NaN values"}}
+                  if torch.isinf(y).any():
+                    return {{"success": False, "error": f"Triton output {{i}} contains Inf values"}}
+
+                  # Use appropriate comparison based on dtype
+                  if x.dtype in [torch.float16, torch.float32, torch.float64, torch.bfloat16]:
+                      # For float types, use norm-based comparison
+                      if torch.norm(x-y) / (1e-6 + torch.norm(x)) > 1e-3:
+                          return {{"success": False, "error": f"Incorrect triton kernel. The {{i}}-th of outputs are not equal."}}
+                  else:
+                      # For integer, bool, and other types, use exact equality
+                      if not torch.equal(x, y):
+                          return {{"success": False, "error": f"Incorrect triton kernel. The {{i}}-th of outputs are not equal."}}
+          except Exception as e:
+              return {{"success": False, "error": f"Validation failed: {{e}}"}}
+      return {{"success": True}}
+
+  def measure_timing(num_tests):
+      """Measure timing performance"""
+      # Prepare inputs
+      for i in range(num_tests):
+          try:
+              inputs = get_inputs()
+              inputs = [x.cuda() for x in inputs]
+          except Exception as e:
+              return {{"success": False, "error": f"Failed to generate inputs: {{e}}"}}
+
+      # Warmup runs
+      try:
+          triton_fn(*inputs)
+          pytorch_fn(*inputs)
+          torch.cuda.synchronize()
+      except Exception as e:
+          return {{"success": False, "error": f"Warmup failed: {{e}}"}}
+
+      # Measure triton timing
+      triton_times = []
+      try:
+          for trial in range(num_tests):
+              start_event = torch.cuda.Event(enable_timing=True)
+              end_event = torch.cuda.Event(enable_timing=True)
+              start_event.record()
+              triton_fn(*inputs)
+              end_event.record()
+              torch.cuda.synchronize()
+              triton_times.append(start_event.elapsed_time(end_event))
+      except Exception as e:
+          return {{"success": False, "error": f"Triton timing failed: {{e}}"}}
+
+      # Measure pytorch timing
+      pytorch_times = []
+      try:
+          for trial in range(num_tests):
+              start_event = torch.cuda.Event(enable_timing=True)
+              end_event = torch.cuda.Event(enable_timing=True)
+              start_event.record()
+              pytorch_fn(*inputs)
+              end_event.record()
+              torch.cuda.synchronize()
+              pytorch_times.append(start_event.elapsed_time(end_event))
+      except Exception as e:
+          return {{"success": False, "error": f"PyTorch timing failed: {{e}}"}}
+
+      # Calculate averages
+      triton_avg = sum(triton_times) / len(triton_times)
+      pytorch_avg = sum(pytorch_times) / len(pytorch_times)
+      return {{
+          "success": True,
+          "triton_time": triton_avg,
+          "pytorch_time": pytorch_avg,
+          "triton_times": triton_times,
+          "pytorch_times": pytorch_times
+      }}
+
+  if __name__ == "__main__":
+      results = {{"success": True}}
+      
+      # Run validation
+      validation_result = validate_correctness(triton_fn, num_repeats)
+      results["validation"] = validation_result
+      if not validation_result["success"]:
+          print(json.dumps(results))
+          sys.exit(0)
+      
+      # Run dummy validation if requested
+      if run_dummy_validation:
+          dummy_result = validate_correctness(triton_dummy_fn, num_repeats)
+          results["dummy_validation"] = dummy_result
+          if dummy_result["success"]:
+              print(json.dumps(results))
+              sys.exit(0)
+      
+      # Run timing if requested
+      if run_timing:
+          timing_result = measure_timing(num_tests)
+          results["timing"] = timing_result
+          if not timing_result["success"]:
+              print(json.dumps(results))
+              sys.exit(0)
+      
+      print(json.dumps(results))
+      sys.exit(0)

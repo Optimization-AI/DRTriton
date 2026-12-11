@@ -43,11 +43,11 @@ class NaiveRewardManager:
         reward_extra_info = defaultdict(list)
 
         already_print_data_sources = {}
-        # level_rwd_s = {}
-        # level_rwd_n = {}
-        # for i in range(5):
-        #     level_rwd_n[i] = 0
-        #     level_rwd_s[i] = 0
+        level_rwd_s = {}
+        level_rwd_n = {}
+        for i in range(5):
+            level_rwd_n[i] = 0
+            level_rwd_s[i] = 0
 
         for i in range(len(data)):
             data_item = data[i]  # DataProtoItem
@@ -68,7 +68,7 @@ class NaiveRewardManager:
             response_str = self.tokenizer.decode(valid_response_ids, skip_special_tokens=True)
 
             ground_truth = data_item.non_tensor_batch["reward_model"]["ground_truth"]
-            # level = data_item.non_tensor_batch["reward_model"]["difficulty"]
+            level = data_item.non_tensor_batch["reward_model"]["difficulty"]
 
             data_source = data_item.non_tensor_batch[self.reward_fn_key]
 
@@ -95,8 +95,8 @@ class NaiveRewardManager:
 
                 reward_tensor[i, valid_response_length - 1] = reward
 
-            # level_rwd_n[level] += 1
-            # level_rwd_s[level] += reward
+            level_rwd_n[level] += 1
+            level_rwd_s[level] += reward
 
             if data_source not in already_print_data_sources:
                 already_print_data_sources[data_source] = 0
