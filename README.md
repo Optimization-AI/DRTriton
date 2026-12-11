@@ -27,8 +27,9 @@ search that splits large programs into pieces the model can handle.
 ### 1. A fast PyTorch synthetic program generator, no LLM needed
 
 [generator/](generator/) writes random PyTorch programs from over 60 operators. A constraint solver
-picks valid shapes, and every program is run before it is kept. No language model is involved, so it
-is fast: one GPU worker makes **2–4 programs per second**.
+picks shapes and parameters that fit together, so every program is valid by construction. It needs no
+language model and no GPU, so it is fast: 32 CPU workers make about **30 programs per second**, or
+20,000 programs in about 11 minutes.
 
 ```bash
 python generator/gen.py --output_file programs.jsonl --level 2 --target_count 1000   # 2 operators each
@@ -50,20 +51,29 @@ def fused_operator(tensor_0, tensor_1):
     return [tensor_8]
 ```
 
-Our training data is on the Hub: [**siqi00/DRTriton-Data**](https://huggingface.co/datasets/siqi00/DRTriton-Data).
+We used this generator to make all the RL training data for DRTriton. It is on the Hub:
+[**siqi00/DRTriton-Data**](https://huggingface.co/datasets/siqi00/DRTriton-Data).
 
 ### 2. A PyTorch synthetic benchmark for GPU kernel generation
 
 [**data/synthetic_bench.jsonl**](data/synthetic_bench.jsonl) tests how well a model writes GPU kernels
-as programs get longer. It has 406 programs with 1, 2, 5 and 20 operators, each with a reference
-PyTorch implementation to check the kernel against. KernelBench Levels 1–3 are included in the same
-format.
+as programs get longer. Each task is a PyTorch program that serves as the reference to check the
+kernel against:
+
+| Level | Operators per program | Tasks |
+| --- | --- | --- |
+| 1 | 1 | 106 |
+| 2 | 2 | 100 |
+| 5 | 5 | 100 |
+| 20 | 20 | 100 |
+
+To evaluate on [KernelBench](https://github.com/ScalingIntelligence/KernelBench) with the same scripts,
+we also rewrote its Level 1–3 tasks in this format ([data/](data/)).
 
 ### 3. An open-weight model with a ready-to-run training pipeline
 
 [**DRTriton-7B**](https://huggingface.co/siqi00/DRTriton) is Qwen2.5-Coder-7B-Instruct, fine-tuned and
-then trained with reinforcement learning in three stages, on programs of 1, 2 and 5 operators. The
-whole pipeline runs on one 8-GPU node with the bundled [verl](verl/):
+then trained with reinforcement learning in three stages. The whole pipeline runs on one 8-GPU node with the bundled [verl](verl/):
 
 ```bash
 huggingface-cli download siqi00/DRTriton-SFT --local-dir checkpoints/drtriton-sft   # or train it: examples/drtriton/sft.sh
@@ -187,8 +197,7 @@ huggingface-cli download siqi00/DRTriton-Data --repo-type dataset --include "*.p
 
 Each RL file has a 200-program `test_*.parquet` companion for validation during training.
 
-To make new synthetic programs, use the generator (one GPU per worker; every program is run before it
-is kept). `--level N` gives programs with N operators:
+To make new synthetic programs, use the generator (CPU only). `--level N` gives programs with N operators:
 
 ```bash
 python generator/gen.py --output_file data/random_torch_l2.jsonl --level 2 --target_count 20000
