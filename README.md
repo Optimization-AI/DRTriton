@@ -205,9 +205,9 @@ Test-time search via subproblem decomposition:
 
 ```bash
 # 1. Split programs into subproblems of at most 5 operators.
-#    Skip this for data/synthetic_bench.jsonl, which already contains its subproblems.
-#    For other data, e.g. KernelBench:
-#    python evaluation/subproblem.py --input data/kernelbench_level2.jsonl --output data/kernelbench_level2_sub.jsonl --max-ops 5
+#    Skip this for the benchmarks in data/: synthetic_bench.jsonl and kernelbench_level{1,2,3}_sub.jsonl
+#    already contain their subproblems. For your own data:
+#    python evaluation/subproblem.py --input my_tasks.jsonl --output my_tasks_sub.jsonl --max-ops 5
 
 # 2. Generate a Triton kernel per subproblem (vLLM / Claude / OpenAI variants exist)
 python evaluation/vllm_gen_subproblem.py \

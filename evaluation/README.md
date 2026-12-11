@@ -60,6 +60,7 @@ All benchmark files ship in [data/](../data/):
 | `data/kernelbench_level1.jsonl` | 100 | KernelBench L1, rewritten to functional `get_inputs` / `fused_operator` form, in KernelBench problem-ID order. |
 | `data/kernelbench_level2.jsonl` | 100 | KernelBench L2, same format and order. |
 | `data/kernelbench_level3.jsonl` | 50 | KernelBench L3, same format and order. |
+| `data/kernelbench_level{1,2,3}_sub.jsonl` | 100 / 100 / 50 | The same tasks with the `subproblems` used for search (Level 1 capped at 5 per task, as in the paper), so step 1 of Part C can be skipped. |
 
 > The synthetic file holds 106 programs at Level 1 and 100 each at Levels 2, 5 and 20. The paper
 > states 100 per level, so Level 1 percentages can differ by about one point from Table 1.
@@ -188,11 +189,13 @@ conda activate ./venv
 L=2
 OUT=evaluation_results/kernelbench_l$L
 
-# 1. Split each task into subproblems of at most 5 operators (writes data/kernelbench_level${L}_sub.jsonl)
-python evaluation/subproblem.py \
-    --input data/kernelbench_level$L.jsonl \
-    --output data/kernelbench_level${L}_sub.jsonl \
-    --max-ops 5        # for L=1, add --max-subs 5 to match the paper run
+# 1. Split each task into subproblems of at most 5 operators.
+#    Optional: data/kernelbench_level${L}_sub.jsonl already ships with these subproblems.
+#    Running it rewrites that file (for L=1, add --max-subs 5 to match the paper run).
+# python evaluation/subproblem.py \
+#     --input data/kernelbench_level$L.jsonl \
+#     --output data/kernelbench_level${L}_sub.jsonl \
+#     --max-ops 5
 
 # 2. Generate one greedy kernel per subproblem
 python evaluation/vllm_gen_subproblem.py \
@@ -225,6 +228,17 @@ Step 5 writes `drtriton_re_evaluated.jsonl` and prints a JSON summary. In that s
 twice as fast. It matches result rows to baseline problems **by position**, so the annotated
 file must keep all 100 / 100 / 50 tasks in the order of `data/kernelbench_level$L.jsonl`. The
 script stops with an error if the row counts differ.
+
+### Results
+
+After fixing some issues in the evaluation scripts, we redid the KernelBench evaluation of DRTriton-7B
+on an A100 80GB PCIe with PyTorch 2.9.0 (median of three timing runs). Level 3 differs from the paper.
+
+| KernelBench | Acc (%) | TE (%) | TC (%) |
+| --- | --- | --- | --- |
+| Level 1 | 69 | 15 | 13 |
+| Level 2 | 97 | 92 | 55 |
+| Level 3 | 86 | 54 | 24 |
 
 ## Reproducibility notes
 
