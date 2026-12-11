@@ -56,14 +56,15 @@ All benchmark files ship in [data/](../data/):
 
 | File | Tasks | Notes |
 | --- | --- | --- |
-| `data/synthetic_bench.jsonl` | 406 | `difficulty` 0/1/2/3 = paper Level 1/2/5/20 (operators per program). Already contains the `subproblems` used for search. |
+| `data/synthetic_bench.jsonl` | 400 | `difficulty` 0/1/2/3 = paper Level 1/2/5/20 (operators per program). Already contains the `subproblems` used for search. |
 | `data/kernelbench_level1.jsonl` | 100 | KernelBench L1, rewritten to functional `get_inputs` / `fused_operator` form, in KernelBench problem-ID order. |
 | `data/kernelbench_level2.jsonl` | 100 | KernelBench L2, same format and order. |
 | `data/kernelbench_level3.jsonl` | 50 | KernelBench L3, same format and order. |
 | `data/kernelbench_level{1,2,3}_sub.jsonl` | 100 / 100 / 50 | The same tasks with the `subproblems` used for search (Level 1 capped at 5 per task, as in the paper), so step 1 of Part C can be skipped. |
 
-> The synthetic file holds 106 programs at Level 1 and 100 each at Levels 2, 5 and 20. The paper
-> states 100 per level, so Level 1 percentages can differ by about one point from Table 1.
+> The paper's Table 1 was computed on an earlier version of the synthetic benchmark with 106 Level 1
+> programs. We later removed 6 (a duplicate pair and two mirrored operators), so Level 1 results can
+> differ from Table 1 by 1–2 points; Levels 2, 5 and 20 are unchanged.
 
 ### Settings
 

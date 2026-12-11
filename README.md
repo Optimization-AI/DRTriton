@@ -62,7 +62,7 @@ kernel against:
 
 | Level | Operators per program | Tasks |
 | --- | --- | --- |
-| 1 | 1 | 106 |
+| 1 | 1 | 100 |
 | 2 | 2 | 100 |
 | 5 | 5 | 100 |
 | 20 | 20 | 100 |
