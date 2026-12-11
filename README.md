@@ -307,7 +307,8 @@ Speedup is measured with CUDA events after warmup. The exact templates live in
 
 ## Citation
 
-If you use DRTriton, please cite:
+If you find DRTriton, the PyTorch synthetic program generator, the synthetic benchmark or the test-time
+search useful, please cite:
 
 ```bibtex
 @article{guo2026drtriton,
