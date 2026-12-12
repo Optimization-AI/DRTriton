@@ -23,8 +23,10 @@ THEMES = {
 }
 
 # KernelBench Level 2: % of tasks faster than PyTorch eager
-FASTER_L2 = [("Qwen-3-Coder-480B", 14), ("AutoTriton", 14), ("DeepSeek-R1", 15),
-             ("Claude-Sonnet-4.5", 19), ("GPT-5.2", 23), ("DRTriton-7B + search", 92)]
+# KernelBench Level 2: % of tasks faster than PyTorch eager: (name, value, uses test-time search)
+FASTER_L2 = [("Qwen-3-Coder-480B", 14, False), ("AutoTriton", 14, False), ("DeepSeek-R1", 15, False),
+             ("Claude-Sonnet-4.5", 19, False), ("GPT-5.2", 23, False), ("AutoTriton + search", 32, True),
+             ("Claude-Sonnet-4.5 + search", 68, True), ("DRTriton-7B + search", 92, True)]
 
 # Test-time search on KernelBench, % of tasks faster than PyTorch eager: (without, with)
 SEARCH = {"Claude-Sonnet-4.5": {"Level 2": (19, 68), "Level 3": (12, 64)},
@@ -69,23 +71,24 @@ def legend(fig, t, x, y):
 
 
 def fig_kernelbench(t, mode):
-    fig, ax = new_fig(t, 6.4, 3.2)
+    fig, ax = new_fig(t, 6.4, 3.9)
     style(ax, t, "x")
-    for i, (name, v) in enumerate(FASTER_L2):
+    for i, (name, v, search) in enumerate(FASTER_L2):
         ours = name.startswith("DRTriton")
-        bar(ax, i - 0.32, 0, 0.64, v, t["s1"] if ours else t["context"], horizontal=True, radius=0.25)
+        bar(ax, i - 0.32, 0, 0.64, v, t["s1"] if search else t["s2"], horizontal=True, radius=0.25)
         ax.text(v + 1.5, i, f"{v}%", va="center", fontsize=10, color=t["ink"], fontweight="bold" if ours else "normal")
-    ax.set_yticks(range(len(FASTER_L2)), [n for n, _ in FASTER_L2])
+    ax.set_yticks(range(len(FASTER_L2)), [n for n, _, _ in FASTER_L2])
     for lab in ax.get_yticklabels():
         if lab.get_text().startswith("DRTriton"):
             lab.set_color(t["ink"]); lab.set_fontweight("bold")
     ax.set_xlim(0, 100); ax.set_ylim(-0.6, len(FASTER_L2) - 0.4)
     ax.set_xticks([0, 25, 50, 75, 100], ["0%", "25%", "50%", "75%", "100%"])
     ax.axvline(0, color=t["axis"], linewidth=1)
-    fig.text(0.02, 0.95, "KernelBench Level 2: kernels faster than PyTorch eager",
+    fig.text(0.02, 0.96, "KernelBench Level 2: kernels faster than PyTorch eager",
              color=t["ink"], fontsize=11.5, fontweight="bold", va="top")
-    fig.text(0.02, 0.875, "Baselines without search; numbers from the paper (Table 2)", color=t["ink2"], fontsize=9.5, va="top")
-    fig.subplots_adjust(left=0.31, right=0.95, top=0.78, bottom=0.1)
+    fig.text(0.02, 0.905, "Numbers from the paper (Table 2)", color=t["ink2"], fontsize=9.5, va="top")
+    legend(fig, t, 0.02, 0.835)
+    fig.subplots_adjust(left=0.36, right=0.95, top=0.77, bottom=0.08)
     fig.savefig(OUT / f"kernelbench_l2_{mode}.svg", facecolor=t["surface"])
     plt.close(fig)
 
