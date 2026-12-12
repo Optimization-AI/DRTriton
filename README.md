@@ -18,9 +18,11 @@ search that splits large programs into pieces the model can handle.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/kernelbench_l2_dark.svg">
-    <img src="assets/kernelbench_l2_light.svg" width="640" alt="Bar chart: share of KernelBench Level 2 tasks where the kernel is faster than PyTorch eager. With test-time search: DRTriton-7B 92%, Claude-Sonnet-4.5 68%, AutoTriton 32%. Without search: GPT-5.2 23%, Claude-Sonnet-4.5 19%, DeepSeek-R1 15%, AutoTriton 14%, Qwen-3-Coder-480B 14%.">
+    <img src="assets/kernelbench_l2_light.svg" width="740" alt="Two bar charts: share of KernelBench Level 2 tasks where the kernel is faster than PyTorch eager, and than torch.compile. DRTriton-7B with search: 92% and 56%. Claude-Sonnet-4.5 with search: 68% and 42%. AutoTriton with search: 32% and 19%. Without search: GPT-5.2 23% and 11%, Claude-Sonnet-4.5 19% and 12%, DeepSeek-R1 15% and 8%, AutoTriton 14% and 12%, Qwen-3-Coder-480B 14% and 1%.">
   </picture>
 </p>
+
+<p align="center"><sub>Full KernelBench results (Levels 1–3, against PyTorch eager and <code>torch.compile</code>) are in Table 2 of the <a href="https://arxiv.org/abs/2603.21465">paper</a>.</sub></p>
 
 ## Highlights
 
